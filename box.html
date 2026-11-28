@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#e8e8e8" id="themeColorMeta">
-  <title>Jack In The Shop — Box &amp; Frame Generator Ver 0.9.04</title>
+  <title>Jack In The Shop — Box &amp; Frame Generator Ver 0.9.06</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.134.0/examples/js/controls/OrbitControls.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -8451,14 +8451,14 @@ and disclaimer.
     .lantern-panel input[type=number]{width:100%}
     #lanternSettings [hidden],.lantern-panel [hidden]{display:none!important}
   </style>
-</head>
+<style>#artTools[hidden]{display:none}#artTools{max-height:28vh;overflow:auto}#artTools input[type=checkbox]{width:auto}#artTools label{color:inherit}#materialStage [data-art]{cursor:move}</style></head>
 <body>
   <dialog id="letterMapDialog"><button class="btn btn-secondary" onclick="document.getElementById('letterMapDialog').close()">Close map</button><p>Click a section to highlight its matching wall strip.</p><div id="letterLargeMap"></div></dialog>
   
   <div class="toolbar">
     <div class="tb-group" style="gap:6px; padding-right:8px;">
       <div class="brand-mark">JS</div>
-      <span class="brand-name" style="text-align:center">Jack's Boxes<br>Ver 0.9.04</span>
+      <span class="brand-name" style="text-align:center">Jack's Boxes<br>Ver 0.9.06</span>
     </div>
     <div class="tb-group">
       <div class="file-menu" id="fileMenu">
@@ -9124,11 +9124,11 @@ and disclaimer.
           <label>Sheet <select class="dim-inp" id="materialSheet" onchange="selectMaterialSheet(this.value)"></select></label>
           <label>Gap <input class="dim-inp" type="number" id="materialGap" min="0.5" max="5" step="0.1" value="1" onchange="setMaterialNestingGap()"></label><span id="materialGapUnit">mm</span>
           <button class="tb-btn" id="materialNest" onclick="autoArrangeMaterial()">Auto arrange</button>
-          <button class="tb-btn" id="materialRotate" disabled onclick="rotateMaterialPart()">Rotate 90°</button>
+          <button class="tb-btn" id="artButton" disabled onclick="artOpen=!artOpen;refreshMaterialView()">Panel designs</button><input id="artFile" type="file" accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,.bmp" hidden onchange="artImport(this.files[0]);this.value=''"><button class="tb-btn" id="materialRotate" disabled onclick="rotateMaterialPart()">Rotate 90°</button>
           <label>Move to <select class="dim-inp" id="materialMove" disabled onchange="moveMaterialPart(this.value)"></select></label>
         </div>
         <div class="material-tools"><button class="tb-btn" onclick="zoomMaterial(1/1.25)" aria-label="Zoom out">−</button><span id="materialZoomLabel">100%</span><button class="tb-btn" onclick="zoomMaterial(1.25)" aria-label="Zoom in">+</button><button class="tb-btn" onclick="fitMaterialView()">Fit sheet</button><span class="hint">Scroll to zoom · Right-drag to pan</span></div>
-        <div class="hint" id="materialStatus">Drag parts to arrange.</div>
+        <div class="material-tools" id="artTools" hidden></div><details style="padding:4px 8px"><summary>Panel design help · 0.9.06</summary>Select a flat panel and choose Panel designs, or right-click the panel. Import SVG, DXF or a black silhouette PNG, JPEG, WebP or BMP. The tracer outlines dark regions and treats transparency as white. It samples up to 1,600 pixels on the longest side and assumes 96 pixels per inch for initial sizing. Use Width to set the finished size. Then drag the artwork or its blue resize handle. Coordinates locate its center from the lower left of the panel bounds. Snap uses a 1 mm grid, edges and center. Laser cut removes material, blue engraves and green scores. Select print preview to see print cuts, embosses or recesses. Panel STL exports one flat part in millimeters. Save a .jits project to keep editable artwork, including designs on removed panels. Curved walls, crossing cuts and floating islands are unsupported. SVG text, embedded raster images and styled or clipped objects must be converted to plain paths. DXF accepts lines, arcs, circles and straight lightweight polylines.</details><div class="hint" id="materialStatus">Drag parts to arrange.</div>
         <div id="materialStage"></div>
       </div>
 
@@ -9224,7 +9224,7 @@ const DEFAULTS = {
   W: 150, H: 50, D: 100,   // mm  (for frame: W/D = outer face size, H = frame depth)
   wallStyle:'panels', livingDesign:'straight', livingRadius:15, livingPitch:2, livingRepeat:12, livingBridge:2,
   woodSpecies:'birch', woodGrainAngle:90,
-  workspaceMode:'3d', materialWidth:304.8, materialHeight:304.8, materialGap:1, materialPage:0, materialPlacements:{}, materialLayoutSignature:'',
+  artwork:[], artPrintPreview:false, workspaceMode:'3d', materialWidth:304.8, materialHeight:304.8, materialGap:1, materialPage:0, materialPlacements:{}, materialLayoutSignature:'',
   letter:'A', letterMinimize:true, letterNumbers:true, letterArrows:true, letterEngrave:false,
   snowmanEngraving:true,
   lanternRing:false, lanternRingDiameter:30, lanternRingBand:5, lanternSides:4, lanternRoof:10, lanternRoofStyle:'flat', lanternHipPitch:45, lanternHipTop:20, lanternHipCap:1, lanternBase:10, lanternUpper:false, lanternUpperW:60, lanternUpperD:50, lanternUpperH:35, lanternDouble:true, lanternCap:6, lanternCap2:3, lanternJoint:'finger', lanternUpperJoint:'inherit', lanternRectJoint:null, lanternRectUpperJoint:null, lanternFit:0.2, lanternDefaultsInitialized:false,
@@ -13334,7 +13334,431 @@ function generateLanternPanels(){
   }catch(error){return fail(error.message);}
 }
 
-function generatePanels() {
+const artNS='http://www.w3.org/2000/svg';
+let activeArt='',artOpen=false,artSnap=false,artLock=true;
+function artBounds(points){
+  const xs=points.map(q=>q[0]),ys=points.map(q=>q[1]);
+  return {left:Math.min(...xs),bottom:Math.min(...ys),right:Math.max(...xs),top:Math.max(...ys)};
+}
+function artSVG(source){
+  if(/<!DOCTYPE|<!ENTITY/i.test(source))throw Error('SVG declarations are unsupported.');
+  const root=new DOMParser().parseFromString(source,'application/xml').documentElement;
+  if(root.localName!=='svg')throw Error('Invalid SVG document.');
+  const host=document.createElementNS(artNS,'svg');
+  host.style.cssText='position:fixed;left:-10000px;width:100px;height:100px;visibility:hidden';
+  document.body.append(host);
+  const paths=[];
+  try{
+    const physical=value=>{
+      if(!value)return null;
+      const m=value.trim().match(/^([\d.e+-]+)(px|mm|cm|in|pt|pc)?$/i);
+      if(!m||!(+m[1]>0))throw Error('Use absolute SVG dimensions.');
+      return +m[1]*({mm:1,cm:10,in:25.4,pt:25.4/72,pc:25.4/6}[m[2]]||25.4/96);
+    };
+    const view=root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+    const width=physical(root.getAttribute('width')),height=physical(root.getAttribute('height'));
+    let sx=width&&view?width/view[2]:null,sy=height&&view?height/view[3]:null;
+    sx=sx||sy||25.4/96;sy=sy||sx;
+    if(view&&root.getAttribute('preserveAspectRatio')!=='none')sx=sy=(root.getAttribute('preserveAspectRatio')||'').includes('slice')?Math.max(sx,sy):Math.min(sx,sy);
+    function walk(el,matrix){
+      const tag=el.localName;
+      if(['title','desc','metadata'].includes(tag))return;
+      if((el.hasAttribute('style')&&el.getAttribute('style').split(';').some(s=>s.trim()&&!/^\s*(?:fill(?:-opacity|-rule)?|stroke(?:-width|-linejoin|-linecap|-opacity|-miterlimit)?|opacity)\s*:\s*(?!.*url\()/i.test(s)))||['clip-path','mask','display','visibility','class'].some(k=>el.hasAttribute(k)))throw Error('Expand styles, masks and clipping before import.');
+      const clean=document.createElementNS(artNS,tag==='g'||tag==='svg'?'g':({'path':1,line:1,polyline:1,polygon:1,rect:1,circle:1,ellipse:1}[tag]?tag:'g'));
+      host.append(clean);
+      if(el.hasAttribute('transform')){clean.setAttribute('transform',el.getAttribute('transform'));const t=clean.transform.baseVal.consolidate();if(t)matrix=matrix.multiply(t.matrix);}
+      if(tag==='g'||el===root){for(const child of el.children)walk(child,matrix);return;}
+      const attrs={path:'d',rect:'x y width height rx ry',circle:'cx cy r',ellipse:'cx cy rx ry',line:'x1 y1 x2 y2',polygon:'points',polyline:'points'}[tag];
+      if(!attrs)throw Error('Unsupported SVG element: '+tag+'. Convert text and objects to paths.');
+      for(const key of attrs.split(' '))if(el.hasAttribute(key))clean.setAttribute(key,el.getAttribute(key));
+      if(tag==='path'){paths.push(...artPathContours(el.getAttribute('d')||'',clean,q=>{const t=new DOMPoint(q.x,q.y).matrixTransform(matrix);return [t.x*sx,-t.y*sy];}));return;}
+      const chunks=tag==='path'?(el.getAttribute('d')||'').match(/[Mm][^Mm]*/g):[''];
+      if(!chunks)throw Error('Empty SVG path.');
+      for(const [i,d] of chunks.entries()){
+        if(i&&d.startsWith('m'))throw Error('Convert compound paths to absolute coordinates.');
+        if(tag==='path')clean.setAttribute('d',d);
+        const closed=['rect','circle','ellipse','polygon'].includes(tag)||/z\s*$/i.test(d);
+        const convert=q=>{q=new DOMPoint(q.x,q.y).matrixTransform(matrix);return [q.x*sx,-q.y*sy];};
+        let pts=[];
+        if(tag==='polygon'||tag==='polyline')pts=Array.from(clean.points,convert);
+        else if(tag==='rect'&&!clean.rx.baseVal.value&&!clean.ry.baseVal.value){
+          const {x,y,width:w,height:h}=clean.getBBox();pts=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(([x,y])=>convert({x,y}));
+        }else{
+          const len=clean.getTotalLength();if(!len)throw Error('Empty SVG geometry.');
+          const count=tag==='line'?1:Math.min(480,Math.max(24,Math.ceil(len*Math.max(sx,sy)/0.2)));
+          for(let j=0;j<=count-(closed?1:0);j++)pts.push(convert(clean.getPointAtLength(len*j/count)));
+        }
+        paths.push({pts,closed});
+      }
+    }
+    walk(root,new DOMMatrix());return paths;
+  }finally{host.remove();}
+}
+function artDXF(source){
+  const rows=source.trim().split(/\r?\n/).map(s=>s.trim()),entities=[],paths=[];
+  let current=null,inside=false,scale=1;
+  for(let i=0;i<rows.length;i+=2){
+    const k=+rows[i],v=rows[i+1];
+    if(k===9&&v==='$INSUNITS'){const unit=+rows[i+3];scale=({0:1,1:25.4,2:304.8,4:1,5:10,6:1000})[unit];if(!scale)throw Error('Unsupported DXF units.');}
+    if(k===2&&v==='ENTITIES'){inside=true;continue;}
+    if(k===0&&v==='ENDSEC'){inside=false;current=null;}
+    if(!inside)continue;
+    if(k===0){current={type:v};entities.push(current);}
+    else if(current)(current[k]??=[]).push(+v);
+  }
+  for(const e of entities){
+    if((e[210]?.[0]||0)!==0||(e[220]?.[0]||0)!==0||(e[230]?.[0]??1)!==1)throw Error('Flatten DXF extrusion geometry to the XY plane.');
+    const n=k=>e[k]?.[0],point=(x,y)=>[x*scale,y*scale];let pts,closed=false;
+    if(e.type==='LINE')pts=[point(n(10),n(20)),point(n(11),n(21))];
+    else if(e.type==='LWPOLYLINE'){if(e[42]?.some(Boolean))throw Error('Expand DXF bulges before import.');pts=e[10].map((x,i)=>point(x,e[20][i]));closed=!!(n(70)&1);}
+    else if(['ARC','CIRCLE'].includes(e.type)){
+      closed=e.type==='CIRCLE';const start=closed?0:n(50),end=closed?360:n(51),sweep=end>start?end-start:end+360-start;
+      const steps=Math.max(4,Math.ceil(sweep/3));pts=Array.from({length:steps+(closed?0:1)},(_,i)=>{const a=(start+sweep*i/steps)*Math.PI/180;return point(n(10)+n(40)*Math.cos(a),n(20)+n(40)*Math.sin(a));});
+    }else throw Error('Unsupported DXF entity: '+e.type);
+    paths.push({pts,closed});
+  }
+  return paths;
+}
+function artTransform(a,p){
+  const r=a.angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r),b=artBounds(p.outline);
+  return a.paths.map(path=>({...path,pts:path.pts.map(([u,v])=>{
+    const x=u*a.w*(a.mx?-1:1),y=v*a.h*(a.my?-1:1);
+    const reverse=(a.face==='inside')!==(/^(?:lid-|dr-)?(?:back|right)$/.test(p.role));
+    return [b.left+a.x+(reverse?-1:1)*(c*x-s*y),b.bottom+a.y+s*x+c*y];
+  })}));
+}
+function artPanel(){return materialCache?.placed.find(p=>p.materialKey===selectedMaterialKey);}
+function artCurrent(){return state.artwork.find(a=>a.id===activeArt&&a.panel===artPanel()?.artKey);}
+let artworkAssemblyPending=false;
+function artCommit(fn){
+  pushHistoryNow();
+  fn();
+  if(materialNestingActive)cancelMaterialNesting();
+  if(lastValidGeometryState){
+    lastValidGeometryState.artwork=state.artwork;
+    lastValidGeometryState.artPrintPreview=state.artPrintPreview;
+  }
+  if(state.workspaceMode==='material'){
+    artworkAssemblyPending=true;
+    refreshMaterialView();
+  }else rebuild3D();
+  refreshOpenSVG();
+  updateProjectDirty();
+}
+async function artRaster(file){
+  const bitmap=await createImageBitmap(file).catch(()=>{throw Error('Could not read this image. Try saving it as a PNG.');});
+  try{
+    const ratio=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(bitmap.width*ratio));
+    canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    const {width,height,data}=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const C=window.ClipperLib,clip=new C.Clipper();
+    clip.StrictlySimple=true;
+    let previous=new Map(),count=0;
+    const dark=(x,y)=>{const i=4*(y*width+x);return .2126*data[i]+.7152*data[i+1]+.0722*data[i+2]<128;};
+    function flush(run,end){
+      if(++count>100000)throw Error('Too many separate dark regions to trace. Use a cleaner, higher-contrast silhouette.');
+      const {left,right,top}=run;
+      clip.AddPath([{X:left,Y:top},{X:right,Y:top},{X:right,Y:end},{X:left,Y:end}],C.PolyType.ptSubject,true);
+    }
+    for(let y=0;y<height;y++){
+      const current=new Map();
+      for(let x=0;x<width;){
+        if(!dark(x,y)){x++;continue;}
+        const left=x++;while(x<width&&dark(x,y))x++;
+        const key=left+','+x;
+        current.set(key,previous.get(key)||{left,right:x,top:y});previous.delete(key);
+      }
+      previous.forEach(run=>flush(run,y));previous=current;
+    }
+    previous.forEach(run=>flush(run,height));
+    if(!count)throw Error('No dark silhouette found. Use black artwork on white or transparent background.');
+    const contours=[];
+    clip.Execute(C.ClipType.ctUnion,contours,C.PolyFillType.pftNonZero,C.PolyFillType.pftNonZero);
+    const mmX=bitmap.width/width*25.4/96,mmY=bitmap.height/height*25.4/96;
+    return contours.map(loop=>({closed:true,pts:loop.map(p=>[p.X*mmX,-p.Y*mmY])}));
+  }finally{bitmap.close();}
+}
+async function artImport(file){
+  if(!file)return;const panel=artPanel();if(!panel)return;
+  try{
+    const raster=/\.(png|jpe?g|webp|bmp)$/i.test(file.name);
+    if(file.size>(raster?16000000:2000000))throw Error(raster?'Choose a silhouette image under 16 MB.':'Choose a vector file under 2 MB.');
+    const paths=raster?await artRaster(file):/\.dxf$/i.test(file.name)?artDXF(await file.text()):artSVG(await file.text());
+    const points=paths.flatMap(v=>v.pts);
+    if(!points.length)throw Error('No vector paths were found. Export the artwork as paths and try again.');
+    if(points.length>20000)throw Error('This design contains '+points.length.toLocaleString()+' vector points. The limit per design is 20,000. Split the artwork into separate designs or simplify its curves.');
+    const short=paths.findIndex(v=>v.pts.length<(v.closed?3:2));
+    if(short>=0)throw Error('Contour '+(short+1)+' has too few points. Remove the empty or collapsed contour and retry.');
+    if(points.some(p=>!p.every(Number.isFinite)))throw Error('The file contains a nonnumeric coordinate. Re-export it as plain SVG or 2D DXF.');
+    const b=artBounds(points),w=b.right-b.left,h=b.top-b.bottom,pb=artBounds(panel.outline);
+    for(const path of paths)path.pts=path.pts.map(([x,y])=>[(x-(b.left+b.right)/2)/(w||1),(y-(b.top+b.bottom)/2)/(h||1)]);
+    const a={id:crypto.randomUUID(),panel:panel.artKey,name:file.name.slice(0,180),paths,w,h,x:(pb.right-pb.left)/2,y:(pb.top-pb.bottom)/2,angle:0,mx:false,my:false,laser:'engrave',print:'through',face:'outside',depth:1};
+    const candidate=[...state.artwork,a];jitsSafeValue({artwork:candidate});if(new Blob([JSON.stringify({...state,artwork:candidate},null,2)]).size>JITS_MAX_BYTES-4096)throw Error('Artwork exceeds the project file limit. Simplify the vector paths.');
+    artCommit(()=>{state.artwork=[...state.artwork,a];activeArt=a.id;});
+  }catch(e){alert(e.message);}
+}
+function artGenerate(printPanel=null){
+  const result=generateBarePanels(),seen=new Set(),duplicates=new Set();
+  for(const p of result.panels){
+    p.artKey=JSON.stringify([state.generator,state.shape,state.shape==='lantern'?state.lanternSides:state.sides,state.shape==='letter'?state.letter:'',p.role,p.name]);
+    if(seen.has(p.artKey))duplicates.add(p.artKey);seen.add(p.artKey);
+  }
+  result.artErrors=[];
+  for(const p of result.panels){
+    p.artEnabled=!p.flex&&!duplicates.has(p.artKey);
+    p.artMarks=[];p.artIssues=[];
+    const outlineEdges=artEdges(p.outline,true);
+    const obstacles=[...(p.nominalHoles||p.holes||[]),...(p.slots||[]).map(([x,y,w,h])=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]])];
+    const obstacleEdges=obstacles.map(h=>artEdges(h,true));
+    for(const a of state.artwork.filter(a=>a.panel===p.artKey)){
+      const paths=artTransform(a,p);
+      for(const path of paths){
+        const solid=printPanel===p.artKey||a.laser==='cut',q=path.pts;
+        let error=!p.artEnabled?'Curved or ambiguous panel':solid&&!path.closed?'Close the path or select Engrave or Score':null;
+        
+        const segments=artEdges(q,path.closed);
+        if(!error&&(!q.every(pt=>artInside(pt,p.outline))||segments.some(e=>outlineEdges.some(f=>artIntersect(e,f)))))error='Move the design inside the panel and clear of joints';
+        if(!error&&obstacles.some((h,i)=>q.some(pt=>artInside(pt,h))||(solid&&artInside(h[0],q))||segments.some(e=>obstacleEdges[i].some(f=>artIntersect(e,f)))))error='Design overlaps a hole, slot or another cut';
+        if(!error&&solid&&artSelfCrossing(segments))error='Cut path crosses itself';
+        let compensated=null;
+        if(!error&&solid){
+          compensated=state.kerf&&printPanel!==p.artKey?chestKerf(q,-state.kerf/2):q;
+          if(!compensated)error='Cut collapses under kerf compensation';
+          const web=Math.max(.15,state.kerf||0);
+          const margin=chestKerf(q,web);
+          if(!error&&margin&&(!margin.every(pt=>artInside(pt,p.outline))||obstacles.some(h=>margin.some(pt=>artInside(pt,h))||h.some(pt=>artInside(pt,margin)))))error='Leave at least '+web.toFixed(2)+' mm of material around the design';
+        }
+        if(error){const msg=p.name+' / '+a.name+' — '+error;p.artIssues.push(msg);result.artErrors.push(msg);}
+        if(solid&&!error){
+          p.nominalHoles=[...(p.nominalHoles||p.holes||[]),q];p.holes=[...(p.holes||[]),compensated];obstacles.push(q);obstacleEdges.push(segments);
+        }
+        p.artMarks.push({...path,id:a.id,laser:a.laser,face:a.face,error});
+      }
+    }
+  }
+  return result;
+}
+function artLayer(p){
+  return (p.artMarks||[]).map(v=>'<path data-art="'+escapeMaterialText(v.id)+'" d="'+ptsToPath(v.pts.map(([x,y])=>svgPanelPoint(p,x,y)),v.closed)+'" stroke="'+(v.error?'#ff00ae':{cut:'#e03020',score:'#00874a',engrave:'#245dda'}[v.laser])+'" fill="'+(v.closed?'transparent':'none')+'" stroke-width="'+(v.id===activeArt?0.65:0.35)+'"/>').join('');
+}
+function artInside([x,y],poly){
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const a=poly[i],b=poly[j];
+    if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+  }
+  return inside;
+}
+function artEdges(points,closed){
+  const count=points.length-(closed?0:1),edges=[];
+  for(let index=0;index<count;index++){
+    const a=points[index],b=points[(index+1)%points.length];
+    edges.push({a,b,index,left:Math.min(a[0],b[0]),right:Math.max(a[0],b[0]),bottom:Math.min(a[1],b[1]),top:Math.max(a[1],b[1])});
+  }
+  return edges;
+}
+function artSide(a,b,c){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);}
+function artIntersect(e,f){
+  if(e.right<f.left||f.right<e.left||e.top<f.bottom||f.top<e.bottom)return false;
+  return artSide(e.a,e.b,f.a)*artSide(e.a,e.b,f.b)<=0&&artSide(f.a,f.b,e.a)*artSide(f.a,f.b,e.b)<=0;
+}
+function artSelfCrossing(edges){
+  const sorted=edges.slice().sort((a,b)=>a.left-b.left);
+  for(let i=0;i<sorted.length;i++){
+    const e=sorted[i];
+    for(let j=i+1;j<sorted.length&&sorted[j].left<=e.right;j++){
+      const f=sorted[j],distance=Math.abs(e.index-f.index);
+      if(distance!==1&&distance!==edges.length-1&&artIntersect(e,f))return true;
+    }
+  }
+  return false;
+}
+function artChange(key,value){
+  const a=artCurrent();if(!a)return;
+  const delta={[key]:value};
+  if(artLock&&key==='w'&&a.w)delta.h=a.h*value/a.w;
+  if(artLock&&key==='h'&&a.h)delta.w=a.w*value/a.h;
+  artCommit(()=>{state.artwork=state.artwork.map(o=>o===a?{...a,...delta}:o);});
+}
+function artCenter(axis){
+  const p=artPanel(),a=artCurrent(),b=artBounds(p.outline);
+  artCommit(()=>{state.artwork=state.artwork.map(o=>o!==a?o:{...a,x:axis==='y'?a.x:(b.right-b.left)/2,y:axis==='x'?a.y:(b.top-b.bottom)/2});});
+}
+function artCopies(targets){
+  const a=artCurrent();if(!a)return;
+  artCommit(()=>{for(const target of targets){const copy={...a,id:crypto.randomUUID(),panel:target.artKey};state.artwork=[...state.artwork,copy];if(target===artPanel())activeArt=copy.id;}});
+}
+function artPanelName(p){
+  if(p.edgeIndex==null||!lanternActive()||state.lanternSides!==4)return p.name;
+  return p.name+' ('+['back','right','front','left'][p.edgeIndex]+')';
+}
+function artTools(){
+  const p=artPanel(),host=$('artTools');$('artButton').disabled=!p;
+  host.hidden=!p||!artOpen;if(host.hidden)return;
+  const items=state.artwork.filter(a=>a.panel===p.artKey);
+  if(!items.some(a=>a.id===activeArt))activeArt=items[0]?.id||'';
+  host.replaceChildren();
+  const add=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;host.append(el);return el;};
+  const button=(s,fn)=>{const el=add('button',s);el.className='tb-btn';el.onclick=fn;return el;};
+  const select=(title,entries,value,fn)=>{const label=add('label',title+' '),el=document.createElement('select');label.append(el);for(const [key,text] of entries)el.add(new Option(text,key));el.value=value;el.onchange=()=>fn(el.value);return el;};
+  const check=(s,v,fn)=>{const label=add('label',''),el=document.createElement('input');el.type='checkbox';el.checked=v;label.append(el,s);el.onchange=()=>fn(el.checked);};
+  add('strong',artPanelName(p));
+  button('Close',()=>{artOpen=false;refreshMaterialView();});
+  if(!p.artEnabled){add('span','Artwork is unavailable on curved or ambiguous panels.');return;}
+  button('Import design',()=>$('artFile').click());
+  button('Panel STL',()=>artSTL(p));
+  if(!items.length)return;
+  select('Edit design',items.map(a=>[a.id,a.name]),activeArt,v=>{activeArt=v;refreshMaterialView();});
+  const a=artCurrent();
+  for(const [k,title] of Object.entries({x:'Center X',y:'Center Y',w:'Width',h:'Height',angle:'Rotation',depth:'Relief depth'})){
+    const label=add('label',title+' ('+(k==='angle'?'°':state.unit)+') '),el=document.createElement('input');label.append(el);el.type='number';el.step='any';el.value=k==='angle'?a[k]:numDisp(a[k]);el.style.width='65px';
+    el.onchange=()=>{const v=el.valueAsNumber*(k==='angle'?1:uf());if(Number.isFinite(v)&&(!['w','h','depth'].includes(k)||v>0))artChange(k,v);else artTools();};
+  }
+  check('Lock ratio',artLock,v=>artLock=v);check('Snap',artSnap,v=>artSnap=v);
+  check('Mirror X',a.mx,v=>artChange('mx',v));check('Mirror Y',a.my,v=>artChange('my',v));
+  for(const axis of ['x','y','both'])button('Center '+axis,()=>artCenter(axis));
+  select('Laser',[['cut','Cut through'],['engrave','Engrave'],['score','Score']],a.laser,v=>artChange('laser',v));
+  select('Print',[['through','Cut through'],['emboss','Emboss'],['recess','Recess']],a.print,v=>artChange('print',v));
+  select('Face',[['outside','Exterior'],['inside','Interior']],a.face,v=>artChange('face',v));
+  button('Duplicate',()=>artCopies([p]));
+  const others=materialCache.placed.filter(q=>q.artEnabled&&q.artKey!==p.artKey);
+  if(others.length)select('Copy to',[['','Choose panel'],...others.map(q=>[q.artKey,artPanelName(q)])],'',v=>{if(v)artCopies(others.filter(q=>q.artKey===v));});
+  const matches=others.filter(q=>(q.role===p.role||(['front','back','left','right'].includes(q.role)&&['front','back','left','right'].includes(p.role)))&&Math.abs(q.bboxW-p.bboxW)<0.01&&Math.abs(q.bboxH-p.bboxH)<0.01);
+  if(matches.length)button('Apply to matching panels',()=>artCopies(matches));
+  button('Delete',()=>artCommit(()=>state.artwork=state.artwork.filter(o=>o!==a)));
+  if(items.length>1)button('Clear panel',()=>{if(confirm('Remove every design from this panel?'))artCommit(()=>state.artwork=state.artwork.filter(o=>o.panel!==p.artKey));});
+  button('Undo',undo);button('Redo',redo);
+  check('Preview print operations',state.artPrintPreview,v=>artCommit(()=>state.artPrintPreview=v));
+  if(p.artIssues.length)add('span',p.artIssues.join(' · '));
+}
+function artPointer(e){
+  const part=e.target.closest('[data-material-part]');if(!part)return;
+  if(e.type==='contextmenu'){
+    e.preventDefault();selectedMaterialKey=part.dataset.materialPart;artOpen=true;refreshMaterialView();return;
+  }
+  if(e.button===2){e.stopPropagation();return;}
+  const hit=e.target.closest('[data-art]');if(!hit||!artOpen||e.button!==0)return;
+  e.stopPropagation();e.preventDefault();selectedMaterialKey=part.dataset.materialPart;activeArt=hit.dataset.art;
+  updateMaterialSelection();
+  const a=artCurrent(),p=artPanel(),svg=$('materialCanvas'),ctm=svg.getScreenCTM().inverse(),start=new DOMPoint(e.clientX,e.clientY).matrixTransform(ctm);
+  const o=svgPanelPoint(p,0,0),u=svgPanelPoint(p,1,0),v=svgPanelPoint(p,0,1);
+  const elements=[...part.querySelectorAll('[data-art]')].filter(el=>el.dataset.art===activeArt);
+  let next=null;
+  svg.setPointerCapture(e.pointerId);
+  const move=ev=>{
+    const q=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(ctm),dx=q.x-start.x,dy=q.y-start.y;
+    let x=dx*(u[0]-o[0])+dy*(u[1]-o[1]),y=dx*(v[0]-o[0])+dy*(v[1]-o[1]);
+    if(hit.dataset.resize){const r=a.angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);next={w:Math.max(.01,a.w+2*(c*x+s*y)),h:Math.max(.01,a.h+2*(-s*x+c*y))};if(artLock&&a.w)next.h=next.w*a.h/a.w;}
+    else{
+      const snap=(z,size,extent)=>{if(!artSnap)return z;return [extent/2,size/2,extent-size/2].find(t=>Math.abs(t-z)<1.5)??Math.round(z);};
+      const b=artBounds(p.outline);next={x:snap(a.x+x,a.w,b.right-b.left),y:snap(a.y+y,a.h,b.top-b.bottom)};
+    }
+    const paths=artTransform({...a,...next},p);
+    elements.filter(el=>el.tagName==='path').forEach((el,i)=>el.setAttribute('d',ptsToPath(paths[i].pts.map(pt=>svgPanelPoint(p,...pt)),paths[i].closed)));
+  };
+  const finish=ev=>{svg.removeEventListener('pointermove',move);svg.removeEventListener('pointerup',finish);svg.removeEventListener('pointercancel',finish);
+    if(next&&ev.type==='pointerup')artCommit(()=>state.artwork=state.artwork.map(o=>o===a?{...a,...next}:o));else refreshMaterialView();};
+  svg.addEventListener('pointermove',move);svg.addEventListener('pointerup',finish);svg.addEventListener('pointercancel',finish);
+}
+function artHandle(p){
+  const a=state.artwork.find(o=>o.id===activeArt&&o.panel===p.artKey);if(!a||!artOpen||p.materialKey!==selectedMaterialKey)return '';
+  const b=artBounds(p.outline),r=a.angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r),[x,y]=svgPanelPoint(p,b.left+a.x+(c*a.w-s*a.h)/2,b.bottom+a.y+(s*a.w+c*a.h)/2);
+  return '<circle data-resize="1" data-art="'+escapeMaterialText(a.id)+'" cx="'+x+'" cy="'+y+'" r="1.25" fill="#1366a2"/>';
+}
+function artPrintMesh(panel){
+  const checked=artGenerate(panel.artKey).panels.find(q=>q.artKey===panel.artKey);if(checked?.artIssues.length)throw Error(checked.artIssues.join(' · '));
+  const p=generateBarePanels().panels.find(q=>q.name===panel.name&&q.role===panel.role);
+  if(!panel.artEnabled||!p||p.flex||p.openCuts?.length)throw Error('This panel contains flexible or open-cut geometry that cannot be printed.');
+  const t=p.materialThickness??dims().T,outer=p.outline,holes=[...(p.nominalHoles||p.holes||[])];
+  for(const [x,y,w,h] of p.slots||[]){const k=state.kerf||0;holes.push([[x+k/2,y+k/2],[x+w-k/2,y+k/2],[x+w-k/2,y+h-k/2],[x+k/2,y+h-k/2]]);}
+  const top=[...holes],bottom=[...holes],triangles=[];
+  function cap(loop,voids,z,up){
+    const vectors=ring=>ring.map(([x,y])=>new THREE.Vector2(x,y));
+    const points=[...loop,...voids.flat()];
+    for(const indices of THREE.ShapeUtils.triangulateShape(vectors(loop),voids.map(vectors))){
+      const tri=indices.map(i=>[...points[i],z]);if((signedPolyArea(tri)>0)!==up)tri.reverse();triangles.push(tri);
+    }
+  }
+  function wall(loop,lo,hi,hole){
+    const ring=(signedPolyArea(loop)>0)!==hole?loop:loop.slice().reverse();
+    ring.forEach((a,i)=>{const b=ring[(i+1)%ring.length];triangles.push([[...a,lo],[...b,lo],[...b,hi]],[[...a,lo],[...b,hi],[...a,hi]]);});
+  }
+  wall(outer,0,t,false);holes.forEach(h=>wall(h,0,t,true));
+  for(const a of state.artwork.filter(o=>o.panel===panel.artKey)){
+    for(const {pts:q,closed} of artTransform(a,p)){
+      if(!closed||!q.every(pt=>artInside(pt,outer)))throw Error('Print operations require closed contours inside the panel.');
+      if(a.print==='through'){top.push(q);bottom.push(q);wall(q,0,t,true);continue;}
+      const above=artUpperFace(p,a.face),raised=a.print==='emboss',base=above?t:0;
+      if(!(a.depth>0)||(!raised&&a.depth>=t))throw Error('Set a positive relief depth. Recess depth must be less than panel thickness.');
+      const end=base+(above?1:-1)*(raised?1:-1)*a.depth;
+      (above?top:bottom).push(q);cap(q,[],end,above);wall(q,Math.min(end,base),Math.max(end,base),!raised);
+    }
+  }
+  cap(outer,top,t,true);cap(outer,bottom,0,false);
+  const edges=new Map(),verts=[];
+  for(const tri of triangles){
+    const keys=tri.map(q=>q.map(n=>Math.round(n*1e5)).join(','));
+    if(new Set(keys).size!==3)throw Error('Degenerate print face. Simplify the contours.');
+    keys.forEach((a,i)=>{const b=keys[(i+1)%3],id=a<b?a+'|'+b:b+'|'+a,entry=edges.get(id)||[0,0];entry[0]++;entry[1]+=a<b?1:-1;edges.set(id,entry);});
+    verts.push(...tri.flat());
+  }
+  if([...edges.values()].some(([n,d])=>n!==2||d!==0))throw Error('Panel mesh failed the watertight edge check. Separate intersecting contours or simplify the artwork.');
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.computeVertexNormals();return geo;
+}
+function artSTL(p){
+  try{
+
+    const g=artPrintMesh(p),v=g.attributes.position,n=g.attributes.normal;let out='solid panel\n';
+    const vec=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i)].join(' ');
+    for(let i=0;i<v.count;i+=3)out+='facet normal '+vec(n,i)+'\nouter loop\n'+[0,1,2].map(j=>'vertex '+vec(v,i+j)).join('\n')+'\nendloop\nendfacet\n';
+    g.dispose();download(out+'endsolid panel','model/stl',p.name.replace(/[^a-z0-9-]/gi,'_')+'.stl');
+  }catch(e){alert(e.message);}
+}
+function artUpperFace(p,face){
+  const inward=p.edgeIndex!=null||/^(?:lid-|dr-)?(?:back|right|bottom)$/.test(p.role)||/^(?:Lantern base|.*door panel)/i.test(p.name);
+  return (face==='outside')!==inward;
+}
+// Split SVG paths at their original segment boundaries so sharp corners survive flattening.
+function artPathContours(d,element,convert){
+  const tokens=d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g)||[];
+  const counts={M:2,L:2,H:1,V:1,C:6,S:4,Q:4,T:2,A:7};
+  let i=0,cmd='',x=0,y=0,start=[0,0],last='',control=null,pts=[],result=[];
+  const coord=(x,y)=>convert({x,y});
+  const finish=closed=>{if(pts.length>1){if(closed&&Math.hypot(pts[0][0]-pts.at(-1)[0],pts[0][1]-pts.at(-1)[1])<1e-8)pts.pop();result.push({pts,closed});}pts=[];};
+  while(i<tokens.length){
+    if(/^[a-z]$/i.test(tokens[i]))cmd=tokens[i++];
+    const upper=cmd.toUpperCase(),relative=cmd!==upper;
+    if(upper==='Z'){finish(true);[x,y]=start;cmd='';last='Z';continue;}
+    const n=counts[upper];if(!n||i+n>tokens.length)throw Error('Invalid SVG path segment.');
+    const v=tokens.slice(i,i+n).map(Number);i+=n;if(!v.every(Number.isFinite))throw Error('Invalid SVG coordinates.');
+    const point=k=>[v[k]+(relative?x:0),v[k+1]+(relative?y:0)];
+    const dest=upper==='H'?[v[0]+(relative?x:0),y]:upper==='V'?[x,v[0]+(relative?y:0)]:point(n-2);
+    if(upper==='M'){finish(false);start=dest;pts=[coord(...dest)];cmd=relative?'l':'L';}
+    else{
+      if(!pts.length)pts=[coord(x,y)];
+      if('LHV'.includes(upper))pts.push(coord(...dest));
+      else{
+        let segment,reflected=control&&((upper==='S'&&'CS'.includes(last))||(upper==='T'&&'QT'.includes(last)))?[2*x-control[0],2*y-control[1]]:[x,y];
+        if(upper==='C'||upper==='S'){const c1=upper==='S'?reflected:point(0);control=point(n-4);segment='C'+[...c1,...control,...dest].join(' ');}
+        else if(upper==='Q'||upper==='T'){control=upper==='T'?reflected:point(0);segment='Q'+[...control,...dest].join(' ');}
+        else segment='A'+[...v.slice(0,5),...dest].join(' ');
+        element.setAttribute('d','M'+x+' '+y+segment);const length=element.getTotalLength(),samples=24;
+        for(let j=1;j<samples;j++)pts.push(convert(element.getPointAtLength(length*j/samples)));
+        pts.push(coord(...dest));
+      }
+    }
+    [x,y]=dest;last=upper;
+  }
+  finish(false);return result;
+}
+
+function generatePanels(){return artGenerate();}
+function generateBarePanels() {
   if(lanternActive())return generateLanternPanels();
   let result = frontDrawerActive() ? generateFrontDrawerPanels(dims()) : generatePanelsUnbounded();
   syncDrawerModeUI();
@@ -14866,7 +15290,7 @@ function setWorkspaceMode(mode){
   if(!['3d','material'].includes(mode))return;
   state.workspaceMode=mode;syncWorkspaceUI();
   if(mode==='material')refreshMaterialView();
-  else if(window.dispatchEvent&&typeof Event!=='undefined')window.dispatchEvent(new Event('resize'));
+  else {if(artworkAssemblyPending)rebuild3D();if(window.dispatchEvent&&typeof Event!=='undefined')window.dispatchEvent(new Event('resize'));}
 }
 function setMaterialSize(){
   const width=fromDisp(Number($('materialWidth').value)),height=fromDisp(Number($('materialHeight').value));
@@ -14953,13 +15377,13 @@ function materialPanelMarkup(p){
   const cuts=(p.openCuts||[]).map(line=>ptsToPath(line.map(([x,y])=>svgPanelPoint(p,x,y)),false)).join(' ');
   const engrave=(p.engrave||[]).map(line=>ptsToPath(line.map(([x,y])=>svgPanelPoint(p,x,y)),line.length>2)).join(' ');
   const name=escapeMaterialText(p.name),key=escapeMaterialText(p.materialKey),font=Math.max(0.4,Math.min(1.8,p.packedW/(Math.max(1,p.name.length)*0.6)));
-  return '<g data-material-part="'+key+'" class="'+(selectedMaterialKey===p.materialKey?'selected':'')+'"><title>'+name+'</title><path d="'+contour+'" fill="#fff7e7" fill-opacity="0.8" fill-rule="evenodd" stroke="#b93b2e" stroke-width="0.22"/><path d="'+cuts+'" fill="none" stroke="#b93b2e" stroke-width="0.15" pointer-events="none"/><path d="'+engrave+'" fill="none" stroke="#315caf" stroke-width="0.15" pointer-events="none"/><text x="'+(p.ox+p.packedW/2)+'" y="'+(p.oy+p.packedH/2)+'" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="'+font+'" fill="#315caf" pointer-events="none">'+name+'</text></g>';
+  return '<g data-material-part="'+key+'" class="'+(selectedMaterialKey===p.materialKey?'selected':'')+'"><title>'+name+'</title><path d="'+contour+'" fill="#fff7e7" fill-opacity="0.8" fill-rule="evenodd" stroke="#b93b2e" stroke-width="0.22"/><path d="'+cuts+'" fill="none" stroke="#b93b2e" stroke-width="0.15" pointer-events="none"/><path d="'+engrave+'" fill="none" stroke="#315caf" stroke-width="0.15" pointer-events="none"/><text x="'+(p.ox+p.packedW/2)+'" y="'+(p.oy+p.packedH/2)+'" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="'+font+'" fill="#315caf" pointer-events="none">'+name+'</text>'+artLayer(p)+artHandle(p)+'</g>';
 }
 function updateMaterialSelection(){
   const p=materialCache&&materialCache.placed.find(p=>p.materialKey===selectedMaterialKey);
   $('materialRotate').disabled=!p;$('materialMove').disabled=!p;
   $('materialMove').innerHTML=(materialCache?.sheets||[]).map((s,i)=>'<option value="'+i+'">Sheet '+(i+1)+'</option>').join('')+'<option value="new">New sheet</option>';
-  if(p)$('materialMove').value=p.sheetIndex;
+  if(p)$('materialMove').value=p.sheetIndex;artTools();
 }
 let materialCamera=null,materialPan=null;
 function applyMaterialCamera(){
@@ -14990,7 +15414,7 @@ function refreshMaterialView(){
   if(!materialCamera||materialCamera.sheetW!==w||materialCamera.sheetH!==h)fitMaterialView();else applyMaterialCamera();
   const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   svg.addEventListener('wheel',e=>{e.preventDefault();zoomMaterial(Math.exp(-Math.max(-100,Math.min(100,e.deltaY))*0.003),point(e));},{passive:false});
-  svg.addEventListener('contextmenu',e=>e.preventDefault());
+  svg.addEventListener('contextmenu',e=>{e.preventDefault();artPointer(e);});svg.addEventListener('pointerdown',artPointer,true);
   svg.addEventListener('pointerdown',e=>{
     if(e.button===2||e.button===1){materialPan={pointer:e.pointerId,start:point(e),x:materialCamera.x,y:materialCamera.y};svg.setPointerCapture(e.pointerId);e.preventDefault();return;}
     if(e.button!=null&&e.button!==0)return;
@@ -15080,7 +15504,9 @@ function svgPanelPoint(p,x,y) {
   return [p.ox+u,p.oy+v];
 }
 function svgSheetResult(showLabels,compact,solid,hingeGap) {
-  const {panels,dims:d}=generatePanels(),layout=layoutPanels(panels,3,compact);
+  const {panels,dims:d,artErrors}=generatePanels(),layout=layoutPanels(panels,3,compact);
+  if(artErrors.length)return {svg:'',svgs:[],error:artErrors.join(' · ')};
+  if(solid&&panels.some(p=>p.artMarks.some(v=>v.laser!=='cut')))return {svg:'',svgs:[],error:'Use laser SVG for engraving and scoring.'};
   if(d.tabSlotError||d.frontDrawerError||d.drawerInsertError)return {svg:'',svgs:[],error:d.tabSlotError||d.frontDrawerError||d.drawerInsertError};
   if(layout.oversized.length)return {svg:'',svgs:[],totalW:state.materialWidth,totalH:state.materialHeight,count:panels.length,error:'Parts exceed the material sheet: '+layout.oversized.map(p=>p.name).join(', ')+'. Reduce box dimensions.'};
   if(state.shape==='letter'&&d.letterValidation?.length)return {svg:'',svgs:[],error:d.letterValidation.join(' ')};
@@ -15130,7 +15556,7 @@ function currentSVGExport() {
 function renderLaserSVGPage(placed,showLabels) {
   const totalW=state.materialWidth,totalH=state.materialHeight;
 
-  let paths = '', lidPaths = '', labels = '', engraves = '';
+  let paths = '', lidPaths = '', labels = '', engraves = '', scores = '';
   for (const p of placed) {
     // SVG is Y-down: flip each panel so it matches the 3D model orientation
     const shifted = p.cut.map(([x, y]) => svgPanelPoint(p,x,y));
@@ -15160,6 +15586,7 @@ function renderLaserSVGPage(placed,showLabels) {
       const isOpen = e.length === 2;
       engraves += `    <path d="${ptsToPath(es, !isOpen)}" fill="none" stroke="#0000ff" stroke-width="0.1"/>\n`;
     }
+    for(const v of p.artMarks||[]){if(v.laser==='cut')continue;const line='<path d="'+ptsToPath(v.pts.map(pt=>svgPanelPoint(p,...pt)),v.closed)+'" fill="none" stroke="'+(v.laser==='score'?'#008000':'#0000ff')+'" stroke-width="0.1"/>';if(v.laser==='score')scores+=line;else engraves+=line;}
     if(state.letterEngrave&&p.assemblyLabel){
       const label=p.assemblyLabel,[x,y]=svgPanelPoint(p,label.x,label.y);
       engraves+=`<g id="assembly-${p.assembly.id}" data-operation="engrave"><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="2" fill="#0000ff" transform="rotate(${90*(p.rotation??(p.rotated?1:0))} ${x} ${y})">${label.text.replace('>','&gt;')}</text></g>`;
@@ -15178,7 +15605,7 @@ ${paths}  </g>
   <g id="LID_CUT" data-thickness-mm="${slideLidThickness().toFixed(3)}">
 ${lidPaths}  </g>
   <g id="engrave">
-${engraves}  </g>
+${engraves}  </g>${scores?'<g id="score">'+scores+'</g>':''}
   <g id="labels">
 ${labels}  </g>
 </svg>`;
@@ -15189,7 +15616,8 @@ ${labels}  </g>
 function buildDXF() {
   const { panels, dims: d } = generatePanels();
   if (d.tabSlotError) return '';
-  const { placed } = layoutPanelsLegacy(panels, 5, true);
+  const decorated=panels.some(p=>p.artMarks?.length);
+  const { placed } = decorated?layoutPanels(panels,3,true):layoutPanelsLegacy(panels, 5, true);
   let entities = '';
   const addPoly = (pts, layer = 'CUT', closed = true) => {
     const n = pts.length;
@@ -15201,6 +15629,13 @@ function buildDXF() {
     }
   };
   for (const p of placed) {
+    if(decorated){
+      const draw=(points,layer,closed=true)=>addPoly(points.map(pt=>{const [x,y]=svgPanelPoint(p,...pt);return [x+p.sheetIndex*(state.materialWidth+10),state.materialHeight-y];}),layer,closed);
+      draw(p.cut,p.role==='slide-panel'?'LID_CUT':'CUT');
+      (p.holes||[]).forEach(q=>draw(q,'CUT'));(p.openCuts||[]).forEach(q=>draw(q,'CUT',false));
+      (p.slots||[]).forEach(([x,y,w,h])=>draw([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],'CUT'));
+      (p.engrave||[]).forEach(q=>draw(q,'ENGRAVE',q.length>2));p.artMarks.filter(v=>v.laser!=='cut').forEach(v=>draw(v.pts,v.laser.toUpperCase(),v.closed));continue;
+    }
     addPoly(p.cut.map(([x, y]) => [x - p.minX + p.ox, y - p.minY + p.oy]),p.role==='slide-panel'?'LID_CUT':'CUT');
     for(const line of (p.openCuts || [])) addPoly(line.map(([x,y])=>[x-p.minX+p.ox,y-p.minY+p.oy]),'CUT',false);
     for (const h of (p.holes || [])) {
@@ -15698,6 +16133,7 @@ function setWoodGrainAngle(value){
 function woodPreviewTexture(){const entry=woodPreviewCanvas(state.woodSpecies||'birch');if(!entry.texture){entry.texture=new THREE.CanvasTexture(entry.canvas);entry.texture.wrapS=entry.texture.wrapT=THREE.RepeatWrapping;entry.texture.encoding=THREE.sRGBEncoding;entry.texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}entry.texture.center.set(0.5,0.5);entry.texture.rotation=(state.woodGrainAngle??90)*Math.PI/180;return entry.texture;}
 
 function rebuild3D() {
+  artworkAssemblyPending=false;
   const { panels, dims: d } = generatePanels();
   // Always refresh HUD / stats even if WebGL is unavailable
   if (!boxGroup || !scene) {
@@ -15762,8 +16198,9 @@ function rebuild3D() {
       holePath.closePath();
       shape.holes.push(holePath);
     }
-    const geo = p.flex ? livingWallGeometry(p,d) : new THREE.ExtrudeGeometry(shape, { depth: p.materialThickness ?? d.T, bevelEnabled: false });
+    let geo = p.flex ? livingWallGeometry(p,d) : new THREE.ExtrudeGeometry(shape, { depth: p.materialThickness ?? d.T, bevelEnabled: false });
 
+    let printGeometry=false;if(state.artPrintPreview&&p.artMarks.length){try{const printed=artPrintMesh(p);geo.dispose();geo=printed;printGeometry=true;}catch(e){$('warnBox').textContent=p.name+': '+e.message;$('warnBox').classList.add('show');}}
     let pl;
     if(p.flex) pl={o:new THREE.Vector3(),u:new THREE.Vector3(1,0,0),v:new THREE.Vector3(0,1,0),n:new THREE.Vector3(0,0,1)};
     else if (p.insertPlacement) pl=placementDrawerInsert(p);
@@ -15791,7 +16228,13 @@ function rebuild3D() {
     const texture=woodPreviewTexture();
     const mat=new THREE.MeshStandardMaterial({map:texture,bumpMap:texture,bumpScale:0.08,color:0xffffff,roughness:0.72,metalness:0,side:THREE.DoubleSide});
     const edgeMat=p.flex?null:new THREE.MeshStandardMaterial({color:new THREE.Color(...(WOOD_FINISHES[state.woodSpecies]||WOOD_FINISHES.birch).base.map(v=>v/255*0.60)),roughness:0.9,side:THREE.DoubleSide});
-    const mesh = new THREE.Mesh(geo, p.flex?mat:[mat,edgeMat]);
+    const mesh = new THREE.Mesh(geo, p.flex||printGeometry?mat:[mat,edgeMat]);
+    if(!printGeometry)for(const v of p.artMarks.filter(v=>v.laser!=='cut')){
+      const pts=v.closed?[...v.pts,v.pts[0]]:v.pts;
+      const z=artUpperFace(p,v.face)?(p.materialThickness??d.T)+0.025:-0.025;
+      const line=new THREE.BufferGeometry().setFromPoints(pts.map(([x,y])=>new THREE.Vector3(x,y,z).applyMatrix4(m)));
+      mesh.add(new THREE.Line(line,new THREE.LineBasicMaterial({color:v.laser==='score'?0x226b48:0x273c74})));
+    }
     // No edge overlay when the mesh has internal holes/slots — those edges clutter the sides
     const hasInternalCuts = (p.holes && p.holes.length) || (p.slots && p.slots.length);
     if ((!hasInternalCuts || p.tabSlot) && !p.flex) {
@@ -16109,11 +16552,11 @@ function downloadSVGAll() {
   const files=result.svgs.map((svg,i)=>({name:base+'_sheet-'+String(i+1).padStart(2,'0')+'.svg',svg}));
   download(zipSVGFiles(files),'application/zip',base+'_sheets.zip');
 }
-function downloadDXF() { if(lanternActive()||openRimActive()||tabSlotActive()||state.shape==='letter'||frontDrawerActive()||state.drawerInsertEnabled){const check=buildSVG(false);if(check.error){alert(check.error);return;}}download(buildDXF(), 'application/dxf', fileBase() + '.dxf'); }
+function downloadDXF() { if(state.artwork.length||lanternActive()||openRimActive()||tabSlotActive()||state.shape==='letter'||frontDrawerActive()||state.drawerInsertEnabled){const check=buildSVG(false);if(check.error){alert(check.error);return;}}download(buildDXF(), 'application/dxf', fileBase() + '.dxf'); }
 
 const JITS_FORMAT = 'JITS-BoxMaker';
 const JITS_FORMAT_VERSION = 1;
-const JITS_GENERATOR_VERSION = '0.9.04';
+const JITS_GENERATOR_VERSION = '0.9.06';
 const JITS_MAX_BYTES = 10 * 1024 * 1024;
 let projectName = 'Untitled';
 let projectCreatedAt = new Date().toISOString();
@@ -16121,7 +16564,7 @@ let projectFileHandle = null;
 let lastSavedDesignSignature = null;
 
 function projectStateSnapshot(source = state) {
-  const copy = JSON.parse(JSON.stringify(source));
+  const copy = {...source};
   // These properties only control the current view or the selected sheet.
   ['workspaceMode','materialPage','assembly','drawerPull','slidePull','slipLift','pullLift','hingeOpen','lanternDoorOpen'].forEach(k => delete copy[k]);
   return copy;
@@ -16144,7 +16587,7 @@ function markProjectSaved() {
   updateProjectDirty();
 }
 
-function jitsSafeValue(value, depth = 0) {
+function jitsSafeValue(value, depth = 0, artwork = false, field = '') {
   if (depth > 8) throw new Error('Project settings are nested too deeply.');
   if (value === null || typeof value === 'boolean') return;
   if (typeof value === 'number') {
@@ -16156,19 +16599,23 @@ function jitsSafeValue(value, depth = 0) {
     return;
   }
   if (Array.isArray(value)) {
-    if (value.length > 500) throw new Error('Project contains too many setting values.');
-    value.forEach(item => jitsSafeValue(item, depth + 1));
+    const limit = artwork && (field === 'paths' || field === 'pts') ? 20000 : 500;
+    if (value.length > limit) throw new Error('Project contains too many setting values.');
+    value.forEach(item => jitsSafeValue(item, depth + 1, artwork));
     return;
   }
   if (typeof value === 'object' && Object.prototype.toString.call(value) === '[object Object]') {
     const keys = Object.keys(value);
     if (keys.length > 500 || keys.some(k => ['__proto__','prototype','constructor'].includes(k))) throw new Error('Project contains an invalid setting object.');
-    keys.forEach(k => jitsSafeValue(value[k], depth + 1));
+    keys.forEach(k => jitsSafeValue(value[k], depth + 1, artwork || (depth === 0 && k === 'artwork'), k));
     return;
   }
   throw new Error('Project contains an unsupported setting value.');
 }
 
+function validateArtwork(list){
+  if(!Array.isArray(list)||list.some(a=>!a||!['id','panel','name'].every(k=>typeof a[k]==='string')||!['x','y','w','h','angle','depth'].every(k=>Number.isFinite(a[k]))||a.w<0||a.h<0||!['score','cut','engrave'].includes(a.laser)||!['emboss','through','recess'].includes(a.print)||!['inside','outside'].includes(a.face)||!Array.isArray(a.paths)||!a.paths.length||a.paths.reduce((n,p)=>n+(p?.pts?.length||0),0)>20000||a.paths.some(v=>!v||typeof v.closed!=='boolean'||!Array.isArray(v.pts)||v.pts.length<(v.closed?3:2)||v.pts.some(q=>!Array.isArray(q)||q.length!==2||!q.every(Number.isFinite)))))throw Error('Invalid embedded panel artwork.');
+}
 function validateJitsDocument(doc) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.format !== JITS_FORMAT) throw new Error('This is not a JITS Box Maker project.');
   if (doc.formatVersion !== JITS_FORMAT_VERSION) throw new Error(doc.formatVersion > JITS_FORMAT_VERSION ? 'This project was created by a newer Box Maker version.' : 'This project format version is not supported.');
@@ -16178,10 +16625,10 @@ function validateJitsDocument(doc) {
   if (doc.project.modifiedAt != null && (typeof doc.project.modifiedAt !== 'string' || Number.isNaN(Date.parse(doc.project.modifiedAt)))) throw new Error('The project modification date is invalid.');
   if (!doc.design || typeof doc.design !== 'object' || Array.isArray(doc.design) || !doc.design.settings || typeof doc.design.settings !== 'object' || Array.isArray(doc.design.settings)) throw new Error('The project design settings are missing.');
   const incoming = doc.design.settings;
-  const doorKeys=['lanternDoor','lanternDoorHandle','lanternDoorGap','lanternDoorPinClearance','lanternDoorOpen','lanternDefaultsInitialized','lanternRoofStyle','lanternHipPitch','lanternHipTop','lanternHipCap'];
+  const doorKeys=['artwork','artPrintPreview','lanternDoor','lanternDoorHandle','lanternDoorGap','lanternDoorPinClearance','lanternDoorOpen','lanternDefaultsInitialized','lanternRoofStyle','lanternHipPitch','lanternHipTop','lanternHipCap'];
   const expectedKeys = Object.keys(state).sort(), incomingKeys = Object.keys(incoming).sort();
   if (incomingKeys.some(k=>!expectedKeys.includes(k)) || expectedKeys.some(k=>!incomingKeys.includes(k)&&!doorKeys.includes(k))) throw new Error('This project is missing settings or contains settings this version cannot safely load.');
-  jitsSafeValue(incoming);
+  jitsSafeValue(incoming);validateArtwork(incoming.artwork??[]);
   for (const key of incomingKeys) {
     const expected = DEFAULTS[key], value = incoming[key];
     const invalidNullDefault = expected === null && value !== null && (['lanternRectJoint','lanternRectUpperJoint'].includes(key) ? typeof value !== 'string' : typeof value !== 'number');
@@ -16207,6 +16654,7 @@ function migrateJitsProject(doc) {
   // Version 1 is the initial schema; future upgrades belong here.
   const settings=JSON.parse(JSON.stringify(doc.design.settings));
   for(const key of ['lanternDoor','lanternDoorHandle','lanternDoorGap','lanternDoorPinClearance','lanternDoorOpen','lanternRoofStyle','lanternHipPitch','lanternHipTop','lanternHipCap'])if(!(key in settings))settings[key]=JSON.parse(JSON.stringify(DEFAULTS[key]));
+  settings.artwork??=[];settings.artPrintPreview??=false;
   if(!('lanternDefaultsInitialized' in settings))settings.lanternDefaultsInitialized=settings.shape==='lantern';
   settings.lanternUpperJoint='inherit';settings.lanternRectUpperJoint=null;
   return { name: doc.project.name.trim(), createdAt: doc.project.createdAt || new Date().toISOString(), settings };
