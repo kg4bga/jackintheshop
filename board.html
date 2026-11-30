@@ -1,0 +1,3151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cribbage Board Generator · Jack In The Shop</title>
+  <meta name="description" content="Turn an SVG outline into a validated 121-point cribbage board.">
+  <style>
+:root {
+  color-scheme: dark;
+  --page: #151719;
+  --panel: #1d2022;
+  --subtle: #242729;
+  --cell: #17191b;
+  --line: #35383a;
+  --line-soft: #2b2e30;
+  --text: #f2eeea;
+  --muted: #a7a8a6;
+  --dim: #898c8d;
+  --accent: #ec8b60;
+  --accent-text: #1c1714;
+  --green: #91c8a1;
+  --error: #f5a294;
+  font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--text); background: var(--page); min-width: 375px; }
+button, input, select { font: inherit; }
+button, select, summary, input[type="checkbox"], input[type="color"], input[type="range"] { cursor: pointer; }
+button, select, input[type="number"], input[type="text"] {
+  color: var(--text); background: var(--subtle); border: 1px solid var(--line); border-radius: 6px;
+}
+button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 11px; min-height: 34px; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: #626261; background: #303436; }
+button:disabled { opacity: .39; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg:not(#view) { width: 17px; height: 17px; flex: 0 0 auto; }
+button svg, .brand svg, .toolbar summary svg, .editor-footer svg, .layer-title svg, .validation-badge svg {
+  fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
+}
+svg.symbols { display: none; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+h2 { font-size: 16px; letter-spacing: -.015em; }
+h3 { font-size: 14px; font-weight: 650; }
+.topbar {
+  min-height: 72px; display: flex; align-items: center; gap: 20px; padding: 10px 18px;
+  border-bottom: 1px solid var(--line); background: var(--panel); position: relative; z-index: 2;
+}
+.brand { display: flex; gap: 11px; align-items: center; flex: 1 0 auto; }
+.brand-mark {
+  display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #81523c;
+  border-radius: 10px; color: #ffad84; background: #382923;
+}
+.brand-mark svg { width: 26px; height: 26px; }
+.brand-name { color: #eea482; font-family: ui-monospace, Consolas, monospace; font-weight: 700; font-size: 12px; letter-spacing: .11em; }
+.brand h1 { font-size: 18px; line-height: 1.3; letter-spacing: -.03em; font-weight: 650; }
+.toolbar, .export-toolbar, .history { display: flex; align-items: center; gap: 6px; }
+.history { gap: 3px; padding-inline: 3px; border-inline: 1px solid var(--line); margin-inline: 2px; }
+.icon { width: 34px; min-width: 34px; padding: 0; }
+.history .icon, #help { border-color: transparent; background: transparent; color: var(--muted); }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 750; }
+.primary:hover:not(:disabled) { background: #ffa981; border-color: #ffa981; color: var(--accent-text); }
+.accent-outline { color: #f1a482; border-color: #634939; }
+.file-menu { position: relative; }
+.file-menu summary { display: flex; gap: 4px; align-items: center; padding: 7px 8px; }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.dropdown {
+  position: absolute; top: calc(100% + 11px); left: 0; min-width: 172px; padding: 5px;
+  background: #272a2c; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 20px #0007;
+}
+.dropdown button { display: flex; width: 100%; border-color: transparent; background: transparent; justify-content: start; }
+.workspace { display: grid; grid-template-columns: 269px minmax(0, 1fr) 248px; height: calc(100dvh - 106px); min-height: 520px; }
+.settings, .inspector { min-width: 0; overflow: auto; background: var(--panel); scrollbar-color: #494d4f transparent; scrollbar-width: thin; }
+.settings { border-right: 1px solid var(--line); }
+.inspector { border-left: 1px solid var(--line); }
+.panel-title { display: flex; height: 56px; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); }
+select { min-height: 31px; appearance: none; padding: 4px 24px 4px 8px; width: 100%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23b5b3af' stroke-width='1.4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-size: 13px; background-position: right 6px center; }
+.panel-title select { width: 58px; min-height: 29px; }
+#settings-form > details { padding: 0 14px 12px; border-bottom: 1px solid var(--line-soft); }
+#settings-form > details:not([open]) { padding-bottom: 0; }
+#settings-form > details > summary, #cutout-settings > summary { display: flex; align-items: center; min-height: 43px; gap: 9px; font-weight: 650; }
+#settings-form > details > summary::before, #cutout-settings > summary::before {
+  content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--dim); border-bottom: 1.5px solid var(--dim); transform: rotate(-45deg);
+}
+#settings-form > details[open] > summary::before, #cutout-settings[open] > summary::before { transform: rotate(45deg) translateY(-2px); }
+.shape-picker { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 10px; }
+.shape-picker button { height: 37px; min-width: 0; padding: 0; background: var(--cell); color: #aaa8a2; }
+.shape-picker svg { width: 25px; height: 19px; }
+.shape-picker button[aria-pressed="true"] { color: #ffab84; border-color: #bc7754; background: #3b2d25; }
+.drop-target { min-height: 56px; white-space: normal; text-align: left; justify-content: flex-start; gap: 11px; width: 100%; border-style: dashed; background: #242321; color: #eab59c; }
+.drop-target strong, .drop-target small { display: block; }
+.drop-target strong { font-size: 14px; }
+.drop-target small { font-size: 12px; color: var(--muted); }
+.drop-target.dragover, .drop-target:hover { border-color: var(--accent); }
+.canvas.dragover { outline: 2px dashed var(--accent); outline-offset: -3px; }
+.import-settings { margin-top: 10px; display: grid; gap: 8px; }
+#source-name { color: var(--accent); overflow-wrap: anywhere; }
+.fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.fields .wide-field { grid-column: 1/-1; }
+.area-settings { display: grid; gap: 8px; margin-top: 10px; }
+.area-actions { align-items: end; }
+.area-actions button { min-height: 32px; padding-inline: 5px; font-size: 12px; }
+.area-actions button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.fields label, .import-settings label { display: grid; gap: 3px; color: var(--muted); font-size: 13px; }
+.fields input, .fields select { width: 100%; min-width: 0; height: 32px; padding-left: 8px; background-color: var(--cell); }
+.fields input[type="number"] { appearance: textfield; }
+.fields input::-webkit-inner-spin-button, .fields input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.unit-field { position: relative; display: block; }
+.unit-field input { padding-right: 32px; }
+.unit-field > span { position: absolute; top: 6px; right: 8px; color: var(--dim); pointer-events: none; font-size: 12px; }
+label.check { display: flex; align-items: center; gap: 6px; min-height: 28px; font-size: 13px; color: var(--muted); }
+.check input, input[type="range"], .layer-row input { accent-color: var(--accent); }
+.split { display: flex; flex-wrap: wrap; gap: 12px; }
+.start-control { display: grid; grid-template-columns: 1fr auto; gap: 4px; margin-top: 9px; color: var(--muted); font-size: 13px; }
+.start-control input { grid-column: 1/-1; width: 100%; margin: 2px 0 0; }
+.start-control output { color: var(--text); font-family: ui-monospace, Consolas, monospace; }
+.field-help { font-size: 12px; margin-top: 7px; color: var(--muted); }
+#track-colors { display: flex; gap: 6px; margin-top: 6px; }
+#track-colors input { width: 38px; height: 26px; background: var(--subtle); border: 1px solid var(--line); border-radius: 4px; }
+.editor { display: grid; min-width: 0; min-height: 0; grid-template-rows: 56px minmax(0,1fr) 35px; }
+.preview-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; padding: 5px 14px; border-bottom: 1px solid var(--line); background: #1a1c1e; }
+.drawing-title { display: grid; min-width: 0; font-weight: 650; line-height: 1.25; }
+.drawing-title small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; max-width: 160px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.view-tabs { display: flex; padding: 3px; gap: 2px; background: #151719; border: 1px solid var(--line); border-radius: 8px; }
+.view-tabs button { min-height: 28px; padding: 3px 8px; background: transparent; border: 1px solid transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
+.view-tabs button[aria-pressed="true"] { background: #343739; border-color: #414445; color: var(--text); }
+.canvas { position: relative; background: radial-gradient(ellipse at 50% 44%, #252729, #191b1d 85%); overflow: hidden; }
+.canvas #view { position: absolute; width: 100%; height: 100%; inset: 0; touch-action: none; cursor: grab; }
+.canvas #view.dragging { cursor: grabbing; }
+.canvas #view.selecting-area { cursor: crosshair; }
+#view .candidate { cursor: pointer; }
+#view .candidate:hover { stroke: #ffd0ad; stroke-width: 3; }
+.canvas-controls, .zoom-tools, .legend { position: absolute; display: flex; gap: 4px; z-index: 1; }
+.canvas-controls { right: 12px; top: 12px; }
+.canvas-controls button[aria-pressed="true"] { color: #f2a481; border-color: #785b4d; background: #322a26; }
+.zoom-tools { right: 13px; bottom: 14px; align-items: center; border: 1px solid var(--line); border-radius: 7px; background: #202224; padding: 2px; }
+.zoom-tools button { min-height: 28px; width: 28px; min-width: 28px; border-color: transparent; }
+.zoom-tools output { min-width: 42px; text-align: center; font: 12px ui-monospace, Consolas, monospace; }
+.legend { left: 13px; bottom: 15px; flex-wrap: wrap; gap: 4px 13px; max-width: calc(100% - 150px); border: 1px solid var(--line); border-radius: 6px; background: #202224; padding: 5px 9px; pointer-events: none; }
+.legend span, .layer-row { display: flex; align-items: center; gap: 7px; }
+.legend span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.swatch { display: inline-block; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 2px; background: var(--swatch); }
+.legend .swatch { border-radius: 50%; }
+.preview-note { position: absolute; top: 54px; left: 9%; right: 9%; text-align: center; background: #2e2824; color: #f6bf9e; border: 1px solid #705043; padding: 8px 12px; border-radius: 6px; pointer-events: none; }
+.editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; font-size: 12px; color: var(--muted); background: #1a1c1e; border-top: 1px solid var(--line); }
+.editor-footer span:first-child { display: flex; align-items: center; gap: 5px; }
+.editor-footer svg { width: 14px; height: 14px; }
+#hole-info { color: #f3b193; text-align: center; }
+.validation-block, .layer-block { padding: 14px; border-bottom: 1px solid var(--line); }
+.validation-badge { display: flex; align-items: center; gap: 7px; border: 1px solid #3a5843; color: var(--green); background: #26382d; border-radius: 6px; padding: 7px 9px; font-weight: 650; margin: 10px 0 8px; }
+.validation-badge.bad { color: var(--error); background: #3a2927; border-color: #734b44; }
+.measurements { display: grid; grid-template-columns: minmax(0,1fr) auto; font-size: 13px; row-gap: 1px; }
+.measurements dt, .measurements dd { padding-block: 5px; border-bottom: 1px solid var(--line-soft); }
+.measurements dt { color: var(--muted); }
+.measurements dd { text-align: right; color: var(--text); font: 12px/1.5 ui-monospace, Consolas, monospace; }
+.measurements .total { color: var(--text); font-weight: 700; }
+.diagnostics { margin: 8px 0 0; padding-left: 17px; color: #e8be92; font-size: 12px; }
+.diagnostics:empty { display: none; }
+.diagnostics li + li { margin-top: 5px; }
+.diagnostics .error { color: var(--error); }
+.layer-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
+.layer-title svg { color: var(--dim); }
+.layer-row { min-height: 26px; color: var(--muted); font-size: 13px; }
+.layer-row input { margin: 0 2px 0 0; }
+.layer-row.empty { opacity: .58; }
+.statusbar { display: flex; align-items: center; gap: 14px; min-height: 34px; background: var(--panel); border-top: 1px solid var(--line); padding: 0 12px; font-size: 12px; color: var(--muted); }
+.statusbar span:not(:first-child) { border-left: 1px solid var(--line); padding-left: 14px; }
+#status-valid { color: var(--green); }
+#status-valid.bad { color: var(--error); }
+.status-version { margin-left: auto; white-space: nowrap; }
+dialog { width: min(520px, calc(100% - 28px)); padding: 17px; border-radius: 12px; border: 1px solid #505252; color: var(--text); background: #222527; box-shadow: 0 20px 65px #0009; }
+dialog::backdrop { background: #080a0ab0; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.dialog-head h2 { font-size: 19px; }
+#dialog-content { display: grid; gap: 9px; }
+#dialog-content p { color: var(--muted); }
+#dialog-content a { color: var(--accent); }
+#dialog-content input { padding: 6px 8px; width: 100%; }
+#dialog-content button { width: fit-content; text-align: left; white-space: normal; }
+#dialog-content input[type="range"] { padding-inline: 0; margin-inline: 0; }
+#dialog-content input[type="checkbox"] { width: auto; }
+.trace-controls label { display: grid; gap: 4px; color: var(--muted); }
+#dialog-content .trace-preview { display: block; width: 100%; height: min(35vh, 230px); background: var(--cell); border: 1px solid var(--line); border-radius: 6px; }
+.notice { position: fixed; z-index: 4; right: 16px; bottom: 43px; max-width: min(440px, calc(100vw - 32px)); padding: 10px 13px; border: 1px solid #77604e; border-radius: 7px; background: #302821; color: #ffe0cc; box-shadow: 0 6px 28px #0008; }
+@media (max-width: 1130px) {
+  .topbar { gap: 10px; padding-inline: 12px; }
+  .workspace { grid-template-columns: 237px minmax(0,1fr) 213px; }
+  .brand-name { font-size: 11px; }
+  .brand h1 { font-size: 16px; }
+  .brand-mark { width: 34px; height: 34px; }
+  .toolbar, .export-toolbar { gap: 4px; }
+  .toolbar button, .export-toolbar button { padding-inline: 7px; }
+  .preview-bar { justify-content: center; }
+  .drawing-title { display: none; }
+}
+@media (max-width: 890px) {
+  .topbar { flex-wrap: wrap; min-height: 96px; }
+  .brand { flex: 1 1 55%; }
+  .toolbar { order: 2; flex-wrap: wrap; }
+  .workspace { grid-template-columns: 229px minmax(0,1fr); height: auto; min-height: 0; align-items: start; }
+  .settings, .editor { height: max(550px, calc(100dvh - 130px)); }
+  .inspector { grid-column: 1/-1; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); border-top: 1px solid var(--line); }
+  .inspector .panel-title { grid-column: 1/-1; }
+}
+@media (max-width: 580px) {
+  .workspace { grid-template-columns: minmax(0,1fr); }
+  .editor { grid-row: 1; height: 470px; }
+  .settings { height: auto; }
+  .topbar { padding-block: 7px; }
+  .toolbar button { font-size: 12px; }
+  .statusbar { flex-wrap: wrap; gap: 6px; padding-block: 4px; }
+}
+
+
+</style>
+  </head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-brand" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><circle cx="7" cy="9" r=".6"/><circle cx="12" cy="9" r=".6"/><circle cx="17" cy="9" r=".6"/><circle cx="7" cy="15" r=".6"/><circle cx="12" cy="15" r=".6"/><circle cx="17" cy="15" r=".6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M5 14v6h14v-6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m-4-4 4 4 4-4M5 16v4h14v-4"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 6 4 10l4 4m-4-4h10a5 5 0 0 1 0 10h-2"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m16 6 4 4-4 4m4-4H10a5 5 0 0 0 0 10h2"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6c0-2 3-2 3 0v6-8c0-2 3-2 3 0v8-6c0-2 3-2 3 0v7-4c0-2 3-2 3 0v6a6 6 0 0 1-6 6h-2c-2 0-3-1-4-3l-3-5c-1-2 1-3 2-2z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M4 15h16M9 4v16m6-16v16"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="m4 15 11-11 5 5L9 20zM8 11l2 2m1-5 2 2m1-5 2 2"/></symbol>
+    <symbol id="i-dim" viewBox="0 0 24 24"><path d="M4 6v12M20 6v12M4 12h16m-12-3-3 3 3 3m8-6 3 3-3 3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2c-1 .8-2 1-2 3m0 3h.01"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"><svg><use href="#i-brand"/></svg></span>
+      <div><div class="brand-name">JACK IN THE SHOP</div><h1>Cribbage Board Generator</h1></div>
+    </div>
+    <nav class="toolbar" aria-label="Project actions">
+      <details id="file-menu" class="file-menu"><summary>File <svg><use href="#i-chevron"/></svg></summary>
+        <div class="dropdown">
+          <button data-file="new">New project</button><button data-file="open">Open project…</button>
+          <button data-file="save">Save</button><button data-file="save-as">Save as…</button>
+        </div>
+      </details>
+      <button data-import><svg><use href="#i-upload"/></svg> Import shape</button>
+      <div class="history">
+        <button class="icon" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
+        <button class="icon" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg><use href="#i-redo"/></svg></button>
+      </div>
+      <button id="fit-suggestions" class="accent-outline"><svg><use href="#i-fit"/></svg> Auto Fit</button>
+      <button id="generate" class="primary">Generate board</button>
+    </nav>
+    <div class="export-toolbar">
+      <button id="export-svg"><svg><use href="#i-download"/></svg> SVG</button>
+      <button id="export-dxf"><svg><use href="#i-download"/></svg> DXF</button>
+      <button class="icon" id="help" title="Help" aria-label="Help"><svg><use href="#i-help"/></svg></button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="settings" aria-label="Board settings">
+      <div class="panel-title"><h2>Board setup</h2><select name="units" form="settings-form" aria-label="Units"><option value="mm">mm</option><option value="in">in</option></select></div>
+      <form id="settings-form">
+        <details name="board-settings" open><summary>Board shape</summary>
+          <div class="shape-picker" id="shapes" aria-label="Built-in shapes"></div>
+          <button type="button" class="drop-target" id="drop-target" data-import>
+            <svg><use href="#i-upload"/></svg><span><strong>Import a shape</strong><small>SVG, PNG, JPG, WebP or BMP</small></span>
+          </button>
+          <div class="import-settings" id="import-settings" hidden>
+            <span id="source-name"></span>
+            <label>Outside boundary<select name="boundary" id="boundaries"></select></label>
+            <details id="cutout-settings"><summary>Assign internal cutouts</summary><div id="cutouts"></div></details>
+            <p class="field-help" id="source-help">Other contours become engraving. The project keeps the original SVG.</p>
+          </div>
+        </details>
+        <details name="board-settings"><summary>Board dimensions</summary>
+          <div class="fields">
+            <label>Width <span class="unit-field"><input name="width" type="number" step="any"><span data-unit></span></span></label>
+            <label>Height <span class="unit-field"><input name="height" type="number" step="any"><span data-unit></span></span></label>
+            <label id="radius-field">Corner radius <span class="unit-field"><input name="radius" type="number" step="any"><span data-unit></span></span></label>
+            <label>Rotation <span class="unit-field"><input name="rotation" type="number" step="any"><span>°</span></span></label>
+          </div>
+          <label class="check"><input name="aspect" type="checkbox"> Lock aspect ratio</label>
+          <div class="split"><label class="check"><input name="mirrorX" type="checkbox"> Mirror X</label><label class="check"><input name="mirrorY" type="checkbox"> Mirror Y</label></div>
+        </details>
+        <details name="board-settings"><summary>Scoring layout</summary>
+          <div class="fields">
+            <label>Layout<select name="layout"><option value="perimeter">Perimeter</option><option value="zigzag">Zigzag</option><option value="serpentine">Serpentine</option><option value="loop">Loop</option><option value="coil">Coil</option><option value="area">Area</option></select></label>
+            <label>Tracks<select name="tracks"><option>2</option><option>3</option><option>4</option></select></label>
+            <label>Direction<select name="clockwise"><option value="true">Clockwise</option><option value="false">Counterclockwise</option></select></label>
+            <label>Finish hole<select name="shared"><option value="true">Shared</option><option value="false">Individual</option></select></label>
+            <label class="wide-field">Scoring pattern
+              <select name="pattern" aria-describedby="pattern-hint">
+                <option value="corners">Matching corners</option>
+                <option value="even">Even perimeter</option>
+                <option value="groups">Spread groups</option>
+              </select>
+              <span id="pattern-hint"></span>
+            </label>
+          </div>
+          <div id="area-settings" class="area-settings" hidden>
+            <div class="fields area-actions">
+              <label>Track area<select name="areaMode"><option value="center">Center</option><option value="custom">Custom area</option></select></label>
+              <button type="button" id="draw-area" aria-pressed="false"><svg><use href="#i-dim"/></svg><span>Draw area</span></button>
+            </div>
+            <div class="fields" id="area-values" hidden>
+              <label>Left <span class="unit-field"><input name="areaX" type="number" step="any"><span>%</span></span></label>
+              <label>Top <span class="unit-field"><input name="areaY" type="number" step="any"><span>%</span></span></label>
+              <label>Area width <span class="unit-field"><input name="areaWidth" type="number" step="any"><span>%</span></span></label>
+              <label>Area height <span class="unit-field"><input name="areaHeight" type="number" step="any"><span>%</span></span></label>
+            </div>
+            <p class="field-help" id="area-hint"></p>
+          </div>
+          <label class="start-control" id="start-control">Starting position <output id="start-value"></output><input name="start" type="range" min="0" max="99.9" step=".5" title="Measured clockwise from the top of the board"></label>
+        </details>
+        <details name="board-settings"><summary>Peg holes</summary>
+          <div class="fields">
+            <label>Hole diameter <span class="unit-field"><input name="diameter" type="number" step="any"><span data-unit></span></span></label>
+            <label>Blind hole depth <span class="unit-field"><input name="depth" type="number" step="any"><span data-unit></span></span></label>
+          </div>
+        </details>
+        <details name="board-settings"><summary>Track settings</summary>
+          <div class="fields">
+            <label>Hole center pitch <span class="unit-field"><input name="pitch" type="number" step="any"><span data-unit></span></span></label>
+            <label>Track center pitch <span class="unit-field"><input name="lanePitch" type="number" step="any"><span data-unit></span></span></label>
+            <label>Extra group gap <span class="unit-field"><input name="groupExtra" type="number" step="any"><span data-unit></span></span></label>
+          </div>
+          <p class="field-help">Center pitch includes the hole diameter. The web is the material left between hole walls.</p>
+        </details>
+        <details name="board-settings"><summary>Decorations</summary>
+          <label class="check"><input name="numbers" type="checkbox"> Score numbering</label>
+          <div class="fields">
+            <label>Number every<input name="interval" type="number" step="1"></label>
+            <label>Letter height <span class="unit-field"><input name="fontSize" type="number" step="any"><span data-unit></span></span></label>
+          </div>
+          <label class="check"><input name="separators" type="checkbox"> Track separators</label>
+          <label class="check"><input name="groupLines" type="checkbox"> Group separators</label>
+          <label class="check"><input name="endpoints" type="checkbox"> Start and finish labels</label>
+          <label class="check"><input name="skunk" type="checkbox"> Skunk and double-skunk marks</label>
+          <label class="check"><input name="counters" type="checkbox"> Wins counter holes</label>
+          <div id="track-colors" aria-label="Track preview colors"></div>
+        </details>
+        <details name="board-settings"><summary>Manufacturing settings</summary>
+          <div class="fields">
+            <label>Stock thickness <span class="unit-field"><input name="thickness" type="number" step="any"><span data-unit></span></span></label>
+            <label>Min. edge clearance <span class="unit-field"><input name="edge" type="number" step="any"><span data-unit></span></span></label>
+            <label>Min. material web <span class="unit-field"><input name="web" type="number" step="any"><span data-unit></span></span></label>
+            <label>Curve tolerance <span class="unit-field"><input name="tolerance" type="number" step="any"><span data-unit></span></span></label>
+          </div>
+        </details>
+      </form>
+    </aside>
+
+    <section class="editor" aria-label="Board preview">
+      <div class="preview-bar">
+        <div class="drawing-title"><span>Board preview</span><small id="drawing-name">Untitled board</small></div>
+        <div class="view-tabs" role="group" aria-label="Preview mode">
+          <button data-mode="finished" aria-pressed="true">Finished</button><button data-mode="machine" aria-pressed="false">Manufacturing</button>
+          <button data-mode="route" aria-pressed="false">Scoring path</button><button data-mode="validation" aria-pressed="false">Validation</button>
+        </div>
+      </div>
+      <div class="canvas" id="canvas">
+        <svg id="view" role="img" aria-label="Interactive cribbage board preview"></svg>
+        <div class="canvas-controls" aria-label="Display controls">
+          <button class="icon" data-toggle="grid" title="Toggle grid" aria-label="Toggle grid" aria-pressed="true"><svg><use href="#i-grid"/></svg></button>
+          <button class="icon" data-toggle="rulers" title="Toggle rulers" aria-label="Toggle rulers" aria-pressed="true"><svg><use href="#i-ruler"/></svg></button>
+          <button class="icon" data-toggle="dimensions" title="Toggle dimensions" aria-label="Toggle dimensions" aria-pressed="true"><svg><use href="#i-dim"/></svg></button>
+        </div>
+        <div class="zoom-tools" aria-label="Viewport controls">
+          <button class="icon" id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button>
+          <output id="zoom-value">100%</output>
+          <button class="icon" id="zoom-in" title="Zoom in" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button>
+          <button class="icon" id="fit-view" title="Fit view" aria-label="Fit view"><svg><use href="#i-fit"/></svg></button>
+        </div>
+        <div class="preview-note" id="preview-note" hidden></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="editor-footer"><span><svg><use href="#i-hand"/></svg> Drag to pan <b>·</b> Scroll to zoom</span><output id="hole-info" aria-live="polite"></output><span id="coordinate-units">Top view · mm</span></div>
+    </section>
+
+    <aside class="inspector" aria-label="Validation and layers">
+      <div class="panel-title"><h2>Inspector</h2></div>
+      <section class="validation-block">
+        <h3>Layout validation</h3>
+        <div id="validation-badge" class="validation-badge" aria-live="polite"></div>
+        <dl class="measurements" id="measurements"></dl>
+        <ul class="diagnostics" id="diagnostics" aria-live="polite"></ul>
+      </section>
+      <section class="layer-block">
+        <div class="layer-title"><h3>Preview layers</h3><svg aria-hidden="true"><use href="#i-layers"/></svg></div>
+        <div id="layers"></div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status-valid"></span><span id="status-size"></span><span id="status-tracks"></span><span id="status-holes"></span>
+    <span class="status-version" id="version"></span>
+  </footer>
+  <input id="shape-file" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,.bmp,image/svg+xml,image/png,image/jpeg,image/webp,image/bmp" hidden>
+  <input id="project-file" type="file" accept=".jitscrib,application/json" hidden>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button class="icon" id="dialog-close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+    <div id="dialog-content"></div>
+  </dialog>
+  <div id="notice" class="notice" role="status" hidden></div>
+<script>
+globalThis.JITS ??= {};
+JITS.rules = (() => {
+  const SCORE = 120;
+  const WIN = 121;
+  const GROUP = 5;
+  const START = 2;
+  const SKUNK = [60, 90];
+  const closedLayout = layout => layout === 'perimeter' || layout === 'loop';
+
+  function schedule(pitch, groupExtra, available, pattern = 'even', closed = true) {
+    const closure = closed ? Math.max(4 * pitch, 18) : 0;
+    const terminal = Math.max(pitch * 2, 12);
+    const minimum = (SCORE + START - 1) * pitch + terminal + 23 * groupExtra + closure;
+    const spare = Math.max(0, available - minimum);
+    const pitchExtra = pattern === 'groups' ? 0 : spare / (SCORE + START - 1);
+    const gapExtra = pattern === 'groups' ? spare / (SCORE / GROUP - 1) : 0;
+    const stations = [-1, 0, ...Array.from({length: SCORE}, (_, i) => i + 1), WIN];
+    let distance = 0;
+    return {
+      minimum,
+      closure,
+      stations: stations.map((score, index) => {
+        if (index) distance += score === WIN ? terminal :
+          pitch + pitchExtra + (score > 1 && (score - 1) % GROUP === 0 ? groupExtra + gapExtra : 0);
+        return {score, distance, kind: score === WIN ? 'finishing' : score > 0 ? 'scoring' : 'starting'};
+      })
+    };
+  }
+
+  return {SCORE, WIN, GROUP, START, SKUNK, schedule, closedLayout};
+})();
+
+
+</script>
+  <script>
+JITS.project = (() => {
+  const VERSION = '0.1.8';
+  const SCHEMA = 1;
+  const DEFAULTS = Object.freeze({
+    shape: 'rounded', width: 320, height: 160, radius: 28, aspect: true,
+    units: 'mm', rotation: 0, mirrorX: false, mirrorY: false,
+    layout: 'perimeter', pattern: 'corners', tracks: 3, start: 0, clockwise: true, shared: true,
+    areaMode: 'center', areaX: 10, areaY: 10, areaWidth: 80, areaHeight: 80,
+    diameter: 3.175, depth: 9.525, thickness: 19.05,
+    pitch: 5, lanePitch: 6, groupExtra: 3, edge: 5, web: 1.5, tolerance: 0.025,
+    numbers: true, interval: 10, fontSize: 3.2, separators: true, groupLines: true,
+    endpoints: true, skunk: true, counters: false,
+    colors: ['#269c94', '#bf4e35', '#7154a9', '#2b76bd'],
+    source: '', sourceName: '', boundary: '', cutouts: [], name: 'Untitled board'
+  });
+
+  const ranges = {
+    width: [1, 20000], height: [1, 20000], radius: [0, 10000], rotation: [-360, 360],
+    tracks: [2, 4], start: [0, 99.9], diameter: [0.1, 100], depth: [0.1, 1000],
+    areaX: [0, 99], areaY: [0, 99], areaWidth: [1, 100], areaHeight: [1, 100],
+    thickness: [0.1, 1000], pitch: [0.1, 1000], lanePitch: [0.1, 1000],
+    groupExtra: [0, 1000], edge: [0, 1000], web: [0, 1000], tolerance: [0.005, 0.5],
+    interval: [1, 120], fontSize: [0.5, 100]
+  };
+  const units = new Set(['mm', 'in']);
+  const shapes = new Set(['rounded', 'rectangle', 'circle', 'oval', 'hexagon', 'import']);
+  const patterns = new Set(['corners', 'even', 'groups']);
+  const layouts = new Set(['perimeter', 'zigzag', 'serpentine', 'loop', 'coil', 'area']);
+  const areas = new Set(['center','custom']);
+  const physical = new Set(['width', 'height', 'radius', 'diameter', 'depth', 'thickness',
+    'pitch', 'lanePitch', 'groupExtra', 'edge', 'web', 'tolerance', 'fontSize']);
+  const fromUnit = (number, unit) => number * (unit === 'in' ? 25.4 : 1);
+  const toUnit = (number, unit) => number / (unit === 'in' ? 25.4 : 1);
+  const fresh = () => structuredClone(DEFAULTS);
+
+  function checkSettings(settings) {
+    for (const [key, [min, max]] of Object.entries(ranges)) {
+      const value = settings[key];
+      if (!Number.isFinite(value) || value < min || value > max ||
+        (['tracks', 'interval'].includes(key) && !Number.isInteger(value))) {
+        throw new Error('A setting is outside its supported range: ' + key + '.');
+      }
+    }
+    if (!units.has(settings.units) || !shapes.has(settings.shape) ||
+      !layouts.has(settings.layout) || !patterns.has(settings.pattern)) {
+      throw new Error('The project contains an unsupported unit, shape, layout or scoring pattern.');
+    }
+    if (!areas.has(settings.areaMode) || settings.areaX+settings.areaWidth > 100+1e-7 ||
+      settings.areaY+settings.areaHeight > 100+1e-7) {
+      throw new Error('The custom track area must stay inside the board preview bounds.');
+    }
+    for (const [key, value] of Object.entries(DEFAULTS)) {
+      if (typeof value === 'boolean' && typeof settings[key] !== 'boolean') {
+        throw new Error('Invalid switch in project: ' + key + '.');
+      }
+    }
+    if (typeof settings.source !== 'string' || settings.source.length > 2000000 ||
+      ['sourceName', 'name', 'boundary'].some(key => typeof settings[key] !== 'string' || settings[key].length > 240) ||
+      !Array.isArray(settings.cutouts) || settings.cutouts.length > 200 ||
+      settings.cutouts.some(id => typeof id !== 'string' || id.length > 100) ||
+      !Array.isArray(settings.colors) || settings.colors.length !== 4 ||
+      settings.colors.some(color => typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color))) {
+      throw new Error('The project contains invalid artwork or display settings.');
+    }
+    if (settings.shape === 'circle' && settings.width !== settings.height) {
+      throw new Error('A circle needs equal width and height.');
+    }
+    if (settings.shape === 'import' && !settings.source) throw new Error('The project is missing its SVG.');
+  }
+
+  function save(settings) {
+    checkSettings(settings);
+    return JSON.stringify({format: 'JITS-CRIB', schema: SCHEMA, application: VERSION, settings}, null, 2);
+  }
+
+  function load(text) {
+    if (text.length > 13000000) throw new Error('The project is too large.');
+    const data = JSON.parse(text);
+    if (data?.format !== 'JITS-CRIB' || !data.settings || typeof data.settings !== 'object') {
+      throw new Error('This file is not a Jack In The Shop cribbage project.');
+    }
+    // Add explicit forward migrations here when incrementing SCHEMA.
+    if (data.schema !== SCHEMA) throw new Error('This project schema is unsupported by this version.');
+    const settings = fresh();
+    for (const key of Object.keys(settings)) {
+      if (Object.hasOwn(data.settings, key)) settings[key] = data.settings[key];
+    }
+    checkSettings(settings);
+    return settings;
+  }
+
+  return {VERSION, ranges, physical, fromUnit, toUnit, fresh, checkSettings, save, load};
+})();
+
+
+</script>
+  <script>
+JITS.corners = (() => {
+  const {SCORE, GROUP, WIN, schedule} = JITS.rules;
+  const eps = 1e-7;
+  const wrap = (distance,length) => ((distance%length)+length)%length;
+  const clamp = (value,min,max) => Math.max(min,Math.min(value,max));
+
+  // Fit complete groups into the spans between fixed, identical corner groups.
+  // One span also contains the finish, the gap, and both starting rows.
+  function fit(anchors,length,pitch,extra,terminal,closure,afterStart) {
+    const gap = pitch+extra, stride = GROUP*pitch+extra;
+    const remaining = SCORE/GROUP-anchors.length;
+    const spans = anchors.map((center,i) => {
+      const next = i+1 === anchors.length ? anchors[0]+length : anchors[i+1];
+      const from = center+2*pitch, to = next-2*pitch;
+      return {from,to,capacity:Math.floor((to-from-gap+eps)/stride)};
+    });
+    if (spans.some(span => span.capacity < 0)) return null;
+
+    let best;
+    for (let seam = 0; seam < spans.length; seam++) {
+      const span = spans[seam];
+      const capacity = Math.floor((span.to-span.from-terminal-closure-pitch-afterStart+eps)/stride);
+      for (let count = 0; count <= Math.min(capacity,remaining); count++) {
+        const others = spans.reduce((sum,item,i) => sum+(i === seam ? 0 : item.capacity),0);
+        if (remaining-count > others) continue;
+        const counts = spans.map((_,i) => i === seam ? count : 0);
+        for (let needed = remaining-count; needed > 0; needed--) {
+          let index = -1, largest = -Infinity;
+          spans.forEach((item,i) => {
+            if (i === seam || counts[i] >= item.capacity) return;
+            const spacing = (item.to-item.from+4*pitch)/(counts[i]+1);
+            if (spacing > largest) { largest = spacing; index = i; }
+          });
+          counts[index]++;
+        }
+        for (let before = 0; before <= count; before++) {
+          const after = count-before;
+          const low = span.from+before*stride+terminal+closure;
+          const high = span.to-after*stride-pitch-afterStart;
+          const nearZero = clamp(0,low,high);
+          const nearEnd = clamp(length,low,high);
+          const nearEndDistance = Math.abs(nearEnd-length);
+          const start = nearZero <= nearEndDistance ? nearZero : nearEnd;
+          const shift = Math.min(nearZero,nearEndDistance);
+          const gaps = spans.flatMap((item,i) => {
+            if (i === seam) return [(start-closure-terminal-item.from-before*4*pitch)/Math.max(1,before),
+              (item.to-start-pitch-after*4*pitch)/(after+1)];
+            return [(item.to-item.from-counts[i]*4*pitch)/(counts[i]+1)];
+          });
+          const spread = gaps.reduce((sum,g) => sum+(g-gap)**2,0);
+          if (!best || shift < best.shift-eps || (Math.abs(shift-best.shift) < eps && spread < best.spread-eps)) {
+            best = {seam,start,before,after,counts,shift,spread};
+          }
+        }
+      }
+    }
+    if (!best) return null;
+
+    const centers = [...anchors];
+    function interior(from,to,count,firstGap = gap) {
+      const slack = (to-from-firstGap-count*stride)/(count+1);
+      for (let i = 0; i < count; i++) centers.push(from+firstGap+slack*(i+1)+stride*i+2*pitch);
+    }
+    spans.forEach(({from,to},i) => {
+      if (i === best.seam) {
+        // Spread spare length across the free approach to the finish.
+        const end = best.start-closure;
+        const slack = Math.max(0,end-from-best.before*stride-terminal)/(best.before+1);
+        for (let j = 0; j < best.before; j++) {
+          centers.push(from+(gap+slack)*(j+1)+4*pitch*j+2*pitch);
+        }
+        interior(best.start+pitch,to,best.after,afterStart);
+      } else {
+        interior(from,to,best.counts[i]);
+      }
+    });
+    return {start:best.start,centers:centers.map(center => wrap(center-best.start,length)).sort((a,b) => a-b)};
+  }
+
+  function plan(anchors,length,pitch,extra) {
+    let {closure} = schedule(pitch,extra,0);
+    const terminal = Math.max(2*pitch,12);
+    let result = fit(anchors,length,pitch,extra,terminal,closure,pitch+extra);
+    const compact = !result;
+    if (compact) {
+      // The marked start and finish can use a shorter bay than the standard
+      // seam. Preserve hole pitch and the extra gap between scoring groups.
+      closure = pitch+2;
+      result = fit(anchors,length,pitch,extra,pitch,closure,pitch);
+    }
+    if (!result) return null;
+    const stations = [{score:-1,distance:0,kind:'starting'},{score:0,distance:pitch,kind:'starting'}];
+    result.centers.forEach((center,i) => {
+      for (let j = 0; j < GROUP; j++) {
+        stations.push({score:i*GROUP+j+1,distance:center+(j-2)*pitch,kind:'scoring'});
+      }
+    });
+    stations.push({score:WIN,distance:length-closure,kind:'finishing'});
+    return {shift:wrap(result.start,length),stations,compact};
+  }
+
+  return {plan};
+})();
+
+</script>
+  <script>
+JITS.geometry = (() => {
+  const EPS = 1e-7;
+  const {schedule,closedLayout,WIN} = JITS.rules;
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const mix = (a, b, t) => ({x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t});
+  const inRegion = (p,region,margin = 0) => p.x-margin >= region.x-EPS &&
+    p.y-margin >= region.y-EPS && p.x+margin <= region.x+region.width+EPS &&
+    p.y+margin <= region.y+region.height+EPS;
+  const cross = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const area = points => points.reduce((sum, p, i) => {
+    const q = points[(i + 1) % points.length];
+    return sum + p.x * q.y - p.y * q.x;
+  }, 0) / 2;
+
+  function bounds(points) {
+    const box = {x: Infinity, y: Infinity, right: -Infinity, bottom: -Infinity};
+    for (const point of points) {
+      box.x = Math.min(box.x, point.x);
+      box.y = Math.min(box.y, point.y);
+      box.right = Math.max(box.right, point.x);
+      box.bottom = Math.max(box.bottom, point.y);
+    }
+    return {...box, width: box.right - box.x, height: box.bottom - box.y};
+  }
+
+  function projection(point, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const lengthSquared = dx * dx + dy * dy;
+    return lengthSquared < EPS * EPS ? 0 :
+      Math.min(1, Math.max(0, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
+  }
+
+  function edgeDistance(point, ring, closed = true) {
+    let best = Infinity;
+    for (let i = 0; i < ring.length - (closed ? 0 : 1); i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const t = projection(point, a, b);
+      const dx = point.x - a.x - (b.x - a.x) * t;
+      const dy = point.y - a.y - (b.y - a.y) * t;
+      best = Math.min(best, dx * dx + dy * dy);
+    }
+    return Math.sqrt(best);
+  }
+
+  function contains(point, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a.y > point.y) !== (b.y > point.y) &&
+        point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+
+  function intersects(a, b, c, d) {
+    if (Math.max(a.x, b.x) + EPS < Math.min(c.x, d.x) || Math.max(c.x, d.x) + EPS < Math.min(a.x, b.x) ||
+      Math.max(a.y, b.y) + EPS < Math.min(c.y, d.y) || Math.max(c.y, d.y) + EPS < Math.min(a.y, b.y)) return false;
+    const side = value => Math.abs(value) < EPS ? 0 : Math.sign(value);
+    return side(cross(a, b, c)) * side(cross(a, b, d)) <= 0 &&
+      side(cross(c, d, a)) * side(cross(c, d, b)) <= 0;
+  }
+
+  function segments(ring, tag, closed) {
+    return (closed ? ring : ring.slice(0,-1)).map((a, i) => {
+      const b = ring[(i + 1) % ring.length];
+      return {a, b, i, tag, closed, n: ring.length, left: Math.min(a.x, b.x), right: Math.max(a.x, b.x)};
+    });
+  }
+
+  function crossing(rings, ownOnly = false, openCount = 0) {
+    const edges = rings.flatMap((ring,i) => segments(ring,i,i >= openCount)).sort((a, b) => a.left - b.left);
+    for (let i = 0; i < edges.length; i++) {
+      const p = edges[i];
+      for (let j = i + 1; j < edges.length && edges[j].left <= p.right + EPS; j++) {
+        const q = edges[j];
+        const difference = Math.abs(p.i - q.i);
+        if (p.tag === q.tag && (difference === 1 || (p.closed && difference === p.n - 1))) continue;
+        if (p.tag !== q.tag && ownOnly) continue;
+        if (intersects(p.a, p.b, q.a, q.b)) return true;
+      }
+    }
+    return false;
+  }
+
+  function clean(points) {
+    const open = [];
+    for (const point of points) {
+      if (!Number.isFinite(point.x + point.y)) throw new Error('A contour has invalid coordinates.');
+      if (!open.length || distance(open.at(-1), point) > EPS) open.push(point);
+    }
+    if (open.length > 1 && distance(open[0], open.at(-1)) < EPS) open.pop();
+    return open.filter((point, i) => {
+      const a = open[(i - 1 + open.length) % open.length], b = open[(i + 1) % open.length];
+      return Math.abs(cross(a, point, b)) > EPS || distance(point, mix(a, b, projection(point, a, b))) > EPS;
+    });
+  }
+
+  function ring(points, label) {
+    const outline = clean(points);
+    if (outline.length < 3) throw new Error(label + ' has no usable enclosed area.');
+    if (crossing([outline])) throw new Error(label + ' self-intersects.');
+    if (Math.abs(area(outline)) < EPS) throw new Error(label + ' has no usable enclosed area.');
+    return area(outline) > 0 ? outline : outline.reverse();
+  }
+
+  function ellipse(cx, cy, rx, ry, tolerance, start = 0, sweep = 2 * Math.PI) {
+    const max = Math.max(rx, ry);
+    const steps = Math.max(3, Math.ceil(Math.abs(sweep) /
+      Math.min(Math.PI / 4, 2 * Math.acos(Math.max(-1, 1 - tolerance / max)))));
+    if (steps > 16000) throw new Error('The curve requires too many segments. Increase the curve tolerance.');
+    return Array.from({length: steps + 1}, (_, index) => {
+      const angle = start + sweep * index / steps;
+      return {x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle)};
+    });
+  }
+
+  function roundedRect(x, y, w, h, rx, ry, tolerance) {
+    if (!rx || !ry) return [{x, y}, {x: x + w, y}, {x: x + w, y: y + h}, {x, y: y + h}];
+    return [[x+w-rx, y+ry], [x+w-rx, y+h-ry], [x+rx, y+h-ry], [x+rx, y+ry]]
+      .flatMap(([cx, cy], index) => ellipse(cx, cy, rx, ry, tolerance, (index - 1) * Math.PI / 2, Math.PI / 2));
+  }
+
+  function builtIn(settings) {
+    const {width: w, height: h, radius, shape, tolerance} = settings;
+    if (shape === 'circle' || shape === 'oval') {
+      return ellipse(w/2, h/2, w/2, h/2, tolerance, 0, Math.PI / 2).slice(0,-1)
+        .concat(...[1,2,3].map(i => ellipse(w/2, h/2, w/2, h/2, tolerance, i*Math.PI/2, Math.PI/2).slice(0,-1)));
+    }
+    if (shape === 'hexagon') {
+      return [{x:w/4,y:0}, {x:w*3/4,y:0}, {x:w,y:h/2},
+        {x:w*3/4,y:h}, {x:w/4,y:h}, {x:0,y:h/2}];
+    }
+    const r = shape === 'rounded' ? Math.min(radius, w/2, h/2) : 0;
+    return roundedRect(0, 0, w, h, r, r, tolerance);
+  }
+
+  function board(settings, imported) {
+    const model = settings.shape === 'import' ? imported : {outline: builtIn(settings), cutouts: [], engraving: [], warnings: []};
+    if (!model?.outline) throw new Error('Select a closed outside boundary.');
+    const box = bounds(model.outline);
+    if (!(box.width > EPS && box.height > EPS)) throw new Error('The outline must have positive width and height.');
+    const scaleX = settings.width / box.width * (settings.mirrorX ? -1 : 1);
+    const scaleY = settings.height / box.height * (settings.mirrorY ? -1 : 1);
+    const angle = settings.rotation * Math.PI / 180, sine = Math.sin(angle), cosine = Math.cos(angle);
+    function transform(p) {
+      const x = (p.x - box.x - box.width / 2) * scaleX;
+      const y = (p.y - box.y - box.height / 2) * scaleY;
+      return {x: x * cosine - y * sine, y: x * sine + y * cosine};
+    }
+    const shifted = bounds(model.outline.map(transform));
+    function points(contour) {
+      return contour.map(p => {
+        const q = transform(p);
+        return {x: q.x - shifted.x, y: q.y - shifted.y};
+      });
+    }
+    const outline = ring(points(model.outline), 'The board outline');
+    const cutouts = model.cutouts.map((path, i) => ring(points(path), 'Cutout ' + (i + 1)));
+    if (cutouts.length && (crossing([outline, ...cutouts]) || cutouts.some((hole, i) =>
+      !contains(hole[0], outline) || cutouts.some((other, j) => j !== i && contains(hole[0], other))))) {
+      throw new Error('Cutouts must be separate and fully inside the outline.');
+    }
+    const engraving = model.engraving.map(path => ({...path, points: points(path.points)}));
+    const warnings = [...model.warnings];
+    if (engraving.some(path => path.points.some(point => !contains(point, outline) && edgeDistance(point, outline) > EPS))) {
+      warnings.push('Some engraving extends beyond the board outline.');
+    }
+    const radius = settings.shape === 'rounded' ? Math.min(settings.radius,box.width/2,box.height/2) : 0;
+    const inset = radius*(1-Math.SQRT1_2);
+    const cornerTargets = radius ? points([
+      {x:box.x+inset,y:box.y+inset}, {x:box.right-inset,y:box.y+inset},
+      {x:box.right-inset,y:box.bottom-inset}, {x:box.x+inset,y:box.bottom-inset}
+    ]) : [];
+    const machiningTolerance = settings.shape === 'rectangle' || settings.shape === 'hexagon' ? 0 : settings.tolerance;
+    return {outline, cutouts, engraving, box: bounds(outline), warnings, machiningTolerance, cornerTargets};
+  }
+
+  function inward(outline, inset) {
+    const directions = outline.map((a, index) => {
+      const b = outline[(index + 1) % outline.length], length = distance(a, b);
+      return {x: (b.x - a.x) / length, y: (b.y - a.y) / length};
+    });
+    const offset = outline.map((point, i) => {
+      const a = directions[(i + outline.length - 1) % outline.length], b = directions[i];
+      const denominator = 1 + a.x * b.x + a.y * b.y;
+      if (denominator < 0.025) throw new Error('An acute turn collapses the inward lanes.');
+      return {x: point.x - (a.y + b.y) * inset / denominator,
+        y: point.y + (a.x + b.x) * inset / denominator};
+    });
+    for (let i = 0; i < offset.length; i++) {
+      const a = offset[i], b = offset[(i + 1) % offset.length], direction = directions[i];
+      if ((b.x - a.x) * direction.x + (b.y - a.y) * direction.y < EPS) {
+        throw new Error('An inward lane collapses at a short edge or narrow section.');
+      }
+    }
+    return offset;
+  }
+
+  function soften(lanes, pitch) {
+    const n = lanes[0].length;
+    const steps = lanes[0].map((p, i) => {
+      const a = lanes[0][(i+n-1)%n], b = lanes[0][(i+1)%n];
+      const turn = cross(a, p, b) / (distance(a,p) * distance(p,b));
+      if (turn < 0.19) return null;
+      const before = Math.min(...lanes.map(l => distance(l[(i+n-1)%n], l[i])));
+      const after = Math.min(...lanes.map(l => distance(l[i], l[(i+1)%n])));
+      return [Math.min(0.32, pitch * 2.5 / before), Math.min(0.32, pitch * 2.5 / after)];
+    });
+    let index = 0;
+    const pivots = steps.map(step => {
+      const pivot = index + (step ? 6 : 0);
+      index += step ? 13 : 1;
+      return pivot;
+    });
+    const eased = lanes.map(lane => lane.flatMap((p, i) => {
+      if (!steps[i]) return [p];
+      const [before, after] = steps[i];
+      const a = mix(p, lane[(i+n-1)%n], before), b = mix(p, lane[(i+1)%n], after);
+      return Array.from({length: 13}, (_, j) => mix(mix(a,p,j/12), mix(p,b,j/12), j/12));
+    }));
+    return {lanes:eased,pivots};
+  }
+
+  function cornerAnchors({outline,cornerTargets},at,pivots,pitch) {
+    const n = outline.length, total = at.at(-1);
+    const wrap = distance => (distance+total)%total;
+    if (cornerTargets.length) {
+      return cornerTargets.map(target => {
+        let nearest = Infinity, position = 0;
+        outline.forEach((a,i) => {
+          const j = (i+1)%n, b = outline[j];
+          const t = projection(target,a,b);
+          const gap = distance(target,mix(a,b,t));
+          if (gap < nearest) {
+            nearest = gap;
+            const from = at[pivots[i]];
+            position = wrap(from+t*wrap(at[pivots[j]]-from));
+          }
+        });
+        return position;
+      });
+    }
+    const convex = outline.every((p,i) => cross(outline[(i+n-1)%n],p,outline[(i+1)%n]) > -EPS);
+    if (!convex) return [];
+    if (n >= 3 && n <= 12) return pivots.map(i => at[i]);
+    const edges = outline.map((p,i) => ({i,length:distance(p,outline[(i+1)%n])}));
+    edges.sort((a,b) => b.length-a.length);
+    if (edges[3].length < Math.max(pitch*2,edges[4].length*3)) return [];
+    const straights = edges.slice(0,4).sort((a,b) => a.i-b.i);
+    const orthogonal = straights.every(({i,length},j) => {
+      const next = straights[(j+1)%4];
+      const a = outline[i], b = outline[(i+1)%n];
+      const c = outline[next.i], d = outline[(next.i+1)%n];
+      return Math.abs((b.x-a.x)*(d.x-c.x)+(b.y-a.y)*(d.y-c.y)) < length*next.length*0.015;
+    });
+    if (!orthogonal) return [];
+    return straights.map(({i},j) => {
+      // A rounded corner is halfway between the adjacent straight runs.
+      const next = straights[(j+1)%4].i;
+      const from = at[pivots[(i+1)%n]], to = at[pivots[next]];
+      return wrap(from+wrap(to-from)/2);
+    });
+  }
+
+  function stockDistance(point, model) {
+    const outer = edgeDistance(point, model.outline) * (contains(point, model.outline) ? 1 : -1);
+    return Math.min(outer, ...model.cutouts.map(hole => edgeDistance(point, hole) * (contains(point, hole) ? -1 : 1)));
+  }
+
+  function counters(settings, model, holes, region) {
+    const box = region || model.box;
+    const center = {x:box.x+box.width/2,y:box.y+box.height/2};
+    const spacing = Math.max(settings.pitch + settings.groupExtra, settings.diameter + settings.web + 0.1);
+    const threshold = settings.diameter + settings.web;
+    const offsets = [0,-0.15,0.15,-0.2,0.2,-0.3,0.3];
+    for (const dx of offsets) {
+      for (const dy of offsets) {
+        const trial = Array.from({length: settings.tracks * 5}, (_, i) => ({
+          x: center.x + dx * box.width + (i % 5 - 2) * spacing,
+          y: center.y + dy * box.height + (Math.floor(i / 5) - (settings.tracks - 1) / 2) * spacing,
+          r: settings.diameter / 2, kind: 'counters', lane: Math.floor(i / 5), score: i % 5 + 1
+        }));
+        if (trial.every(h => stockDistance(h, model) >= h.r + settings.edge + model.machiningTolerance &&
+          holes.every(p => distance(h, p) >= threshold) &&
+          (!region || inRegion(h,region,h.r)) &&
+          model.engraving.every(path => edgeDistance(h,path.points,path.closed) > h.r + model.machiningTolerance))) return trial;
+      }
+    }
+    return [];
+  }
+
+  function emptyLayout(required,open = false) {
+    return {holes:[],lanes:[],stations:[],marks:[],available:0,required,errors:[],open};
+  }
+
+  function routeMetric(lanes,closed) {
+    const at = [0], n = lanes[0].length;
+    for (let i = 0; i < n-(closed ? 0 : 1); i++) {
+      const j = (i+1)%n;
+      at.push(at[i]+Math.min(...lanes.map(lane => distance(lane[i],lane[j]))));
+    }
+    return at;
+  }
+
+  function routePoint(lane,at,s) {
+    if (s <= 0) return lane[0];
+    if (s >= at.at(-1)) return lane[at.length === lane.length ? lane.length-1 : 0];
+    let lo = 0, hi = at.length-1;
+    while (hi-lo > 1) {
+      const mid = (hi+lo)>>1;
+      if (at[mid] > s) hi = mid;
+      else lo = mid;
+    }
+    return mix(lane[lo],lane[(lo+1)%lane.length],(s-at[lo])/(at[lo+1]-at[lo]));
+  }
+
+  function assemble(settings,model,result,stations,station,knots) {
+    const {tracks,shared,diameter,pitch,lanePitch,web} = settings, r = diameter/2;
+    result.stations = stations.map(entry => ({
+      ...entry, points:Array.from({length:tracks},(_,lane) => station(entry.distance,lane))
+    }));
+    for (const entry of result.stations) {
+      if (entry.score === WIN && shared) {
+        result.holes.push({...mix(entry.points[0],entry.points.at(-1),0.5),r,kind:entry.kind,lane:-1,score:WIN});
+      } else {
+        result.holes.push(...entry.points.map((p,lane) => ({...p,r,lane,kind:entry.kind,score:entry.score})));
+      }
+    }
+    const first = result.stations[0], finish = result.stations.at(-1);
+    const lastScore = result.stations.at(-2).distance;
+    const traversed = knots.filter(s => s > EPS && s < finish.distance-EPS && Math.abs(s-lastScore) > EPS);
+    traversed.push(lastScore);
+    if (shared) traversed.push(finish.distance-3);
+    traversed.sort((a,b) => a-b);
+    result.routes = result.lanes.map((_,lane) =>
+      [first.points[lane],...traversed.map(s => station(s,lane)),
+        shared ? result.holes.at(-1) : finish.points[lane]]);
+    for (let i = 4; i < 119; i += 5) {
+      const before = result.stations[i+2], after = result.stations[i+3];
+      const s = (before.distance+after.distance)/2;
+      result.marks.push({score:before.score,points:result.lanes.map((_,lane) => station(s,lane))});
+    }
+    if (settings.counters) {
+      const found = counters(settings,model,result.holes,result.region);
+      if (!found.length) result.errors.push('The game counter rows do not fit in the usable interior.');
+      else result.holes.push(...found);
+    }
+    if (pitch+EPS < diameter+web) result.errors.push('Hole center spacing must be at least the diameter plus the minimum web.');
+    if (lanePitch+EPS < diameter+web) result.errors.push('Track center spacing must be at least the diameter plus the minimum web.');
+    return result;
+  }
+  function perimeter(settings, model) {
+    const {tracks,pitch,lanePitch,diameter,edge,groupExtra} = settings;
+    const r = diameter / 2;
+    const required = schedule(pitch, groupExtra, 0).minimum;
+    const result = emptyLayout(required);
+    try {
+      const raw = Array.from({length: tracks}, (_, i) => inward(model.outline,
+        edge + r + model.machiningTolerance + 0.004 + i * lanePitch));
+      if (crossing([...raw, model.outline]) || raw.some(lane => !contains(lane[0], model.outline))) {
+        throw new Error('The perimeter offsets cross or split. Try a larger board, fewer tracks or less track spacing.');
+      }
+      const {lanes,pivots} = raw[0].length < 1800 ? soften(raw,pitch) :
+        {lanes:raw,pivots:raw[0].map((_,i) => i)};
+      if (lanes !== raw && crossing([...lanes, model.outline])) throw new Error('The eased perimeter lanes cross.');
+      const at = routeMetric(lanes,true), available = at.at(-1);
+      Object.assign(result,{lanes,available});
+      if (available+EPS < required) {
+        result.errors.push('The perimeter is too short for 120 scores, the starting holes and the finish.');
+        return result;
+      }
+      return assembleClosed(settings,model,result,at,pivots);
+    } catch (error) {
+      result.errors.push(error.message);
+    }
+    return result;
+  }
+
+  function assembleClosed(settings,model,result,at,pivots) {
+    const {pitch,groupExtra,pattern} = settings;
+    const {lanes,available} = result;
+    const n = lanes[0].length;
+    const top = {x: model.box.width / 2, y: model.box.y};
+    let anchor = 0, nearest = Infinity;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const fraction = projection(top, lanes[0][i], lanes[0][j]);
+      const gap = distance(top, mix(lanes[0][i], lanes[0][j], fraction));
+      if (gap < nearest) {
+        anchor = at[i] + (at[i+1]-at[i])*fraction;
+        nearest = gap;
+      }
+    }
+    const direction = settings.clockwise ? 1 : -1;
+    let start = anchor + settings.start / 100 * available;
+    const wrap = distance => ((distance%available)+available)%available;
+    const route = distance => wrap(start+direction*distance);
+    const station = (distance,lane) => routePoint(lanes[lane],at,route(distance));
+    const anchors = pivots && pattern === 'corners' ? cornerAnchors(model,at,pivots,pitch)
+      .map(position => wrap(direction*(position-start))).sort((a,b) => a-b) : [];
+    const plan = anchors.length ? JITS.corners.plan(anchors,available,pitch,groupExtra) :
+      schedule(pitch,groupExtra,available,pattern);
+    if (!plan) {
+      result.errors.push('There is not enough usable space between corners for matching groups and the start and finish. Try Auto Fit.');
+      return result;
+    }
+    if (plan.shift !== undefined) {
+      start += direction*plan.shift;
+      if (Math.min(plan.shift,available-plan.shift) > 1) {
+        model.warnings.push('Start moved to the nearest position that leaves the corner groups intact.');
+      }
+    }
+    if (plan.compact) model.warnings.push('The start and finish use a compact gap to preserve the matching corner groups.');
+    return assemble(settings,model,result,plan.stations,station,at.slice(0,-1).map(s => wrap(direction*(s-start))));
+  }
+
+  function interior(settings,model,check) {
+    const {pitch,groupExtra,pattern} = settings;
+    const closed = closedLayout(settings.layout);
+    const candidates = JITS.interiorRoutes[settings.layout](settings,model);
+    const required = schedule(pitch,groupExtra,0,pattern,closed).minimum;
+    const best = emptyLayout(required,!closed);
+    if (settings.layout === 'area' && settings.areaMode === 'custom') {
+      best.region = JITS.interiorRoutes.customRegion(settings,model.box);
+    }
+    let invalidCandidate, leastInvalid = Infinity;
+    for (const {lanes,region} of candidates) {
+      if (crossing([...lanes,model.outline,...model.cutouts],false,closed ? 0 : lanes.length) ||
+        lanes.some(lane => !contains(lane[0],model.outline) || model.cutouts.some(cutout => contains(lane[0],cutout)))) continue;
+      const metric = routeMetric(lanes,closed);
+      const available = metric.at(-1);
+      if (available > best.available) Object.assign(best,{available,lanes,region});
+      if (available+EPS < required) continue;
+      const candidate = Object.assign(emptyLayout(required,!closed),{lanes,available,region});
+      if (closed) assembleClosed(settings,model,candidate,metric);
+      else {
+        const stations = schedule(pitch,groupExtra,available,pattern,false).stations;
+        assemble(settings,model,candidate,stations,(s,lane) => routePoint(lanes[lane],metric,s),metric);
+      }
+      const report = check(candidate);
+      if (report.valid) return candidate;
+      const penalty = report.invalid.size+report.errors.length;
+      if (penalty < leastInvalid) {
+        leastInvalid = penalty;
+        invalidCandidate = candidate;
+      }
+      if (penalty === 1 && settings.depth >= settings.thickness && !report.invalid.size) return candidate;
+    }
+    if (invalidCandidate) return invalidCandidate;
+    best.errors.push(settings.layout === 'area' ? 'The tracks do not fit in this area. Try a larger region, a different position, or Auto Fit.' :
+      'This route does not fit inside the board with the current settings. Try Auto Fit or another layout.');
+    return best;
+  }
+
+  const strategies = {perimeter,zigzag:interior,serpentine:interior,loop:interior,coil:interior,area:interior};
+  function layout(settings,model,check) {
+    return strategies[settings.layout](settings,model,check);
+  }
+
+  return {EPS, area, bounds, clean, crossing, contains, intersects, distance, edgeDistance,
+    mix, ellipse, roundedRect, builtIn, board, layout, stockDistance, inRegion};
+})();
+
+
+</script>
+  <script>
+JITS.interiorRoutes = (() => {
+  const {EPS,bounds,distance} = JITS.geometry;
+
+  function unit(a,b) {
+    const length = distance(a,b);
+    return {x:(b.x-a.x)/length,y:(b.y-a.y)/length};
+  }
+
+  function polyline(frame,passes,slant) {
+    const points = [{x:frame.left,y:frame.top}];
+    const step = (frame.bottom-frame.top-slant)/(passes-1);
+    for (let row = 0; row < passes; row++) {
+      const y = frame.top+step*row;
+      const x = row%2 ? frame.left : frame.right;
+      if (row > 0) points.push({x:points.at(-1).x,y});
+      points.push({x,y:y+slant});
+    }
+    return points;
+  }
+
+  function bundle(vertices,radiusAt,minRadius,settings) {
+    const samples = [];
+    function append(p,tangent) {
+      if (samples.length && distance(p,samples.at(-1).p) < EPS) return;
+      samples.push({p,tangent});
+    }
+    append(vertices[0],unit(vertices[0],vertices[1]));
+    for (let i = 1; i < vertices.length-1; i++) {
+      const a = vertices[i-1], p = vertices[i], b = vertices[i+1];
+      const incoming = unit(a,p), outgoing = unit(p,b);
+      const turn = Math.atan2(incoming.x*outgoing.y-incoming.y*outgoing.x,
+        incoming.x*outgoing.x+incoming.y*outgoing.y);
+      const tangentFactor = Math.tan(Math.abs(turn)/2);
+      const r = Math.min(radiusAt(i),Math.min(distance(a,p),distance(p,b))*0.49/tangentFactor);
+      if (r < minRadius-EPS) return null;
+      const trim = r*tangentFactor, side = Math.sign(turn);
+      const from = {x:p.x-incoming.x*trim,y:p.y-incoming.y*trim};
+      const pivot = {x:from.x-side*incoming.y*r,y:from.y+side*incoming.x*r};
+      const bearing = Math.atan2(incoming.y,incoming.x);
+      const sections = Math.ceil(Math.abs(turn)/(Math.PI/30));
+      for (let j = 0; j <= sections; j++) {
+        const angle = bearing+turn*j/sections;
+        const x = Math.cos(angle), y = Math.sin(angle);
+        append({x:pivot.x+side*y*r,y:pivot.y-side*x*r},{x,y});
+      }
+    }
+    append(vertices.at(-1),unit(vertices.at(-2),vertices.at(-1)));
+    return Array.from({length:settings.tracks},(_,lane) => {
+      const offset = (lane-(settings.tracks-1)/2)*settings.lanePitch;
+      return samples.map(({p,tangent}) => ({x:p.x-tangent.y*offset,y:p.y+tangent.x*offset}));
+    });
+  }
+
+  function localFrame(settings,model) {
+    const angle = settings.rotation*Math.PI/180, cosine = Math.cos(angle), sine = Math.sin(angle);
+    const frame = bounds(model.outline.map(p => ({
+      x:p.x*cosine+p.y*sine,y:p.y*cosine-p.x*sine
+    })));
+    function point(x,y) {
+      x += frame.x;
+      y += frame.y;
+      return {x:x*cosine-y*sine,y:x*sine+y*cosine};
+    }
+    return {width:frame.width,height:frame.height,point};
+  }
+
+  const offsets = [[0,0],[0.035,0],[0.035,0.035],[0.075,0.035],[0.075,0.075],
+    [0.12,0.075],[0.12,0.12],[0.17,0.12],[0.17,0.17],[0.225,0.14],[0.225,0.225]];
+  const clearance = (settings,model) => settings.edge+settings.diameter/2+model.machiningTolerance+0.015;
+  const innerRadius = settings => Math.max(settings.pitch*0.83,(settings.diameter+settings.web)*0.85,3);
+
+  function orient(lanes,point,transpose,forward) {
+    return lanes.map(lane => {
+      const points = lane.map(({x,y}) => transpose ? point(y,x) : point(x,y));
+      return forward ? points : points.reverse();
+    });
+  }
+
+  function* sweepCandidates(settings,{width,height,point},margin,searchOffsets = offsets) {
+    const half = (settings.tracks-1)*settings.lanePitch/2;
+    const minimum = half+innerRadius(settings);
+    const transposes = width >= height ? [false,true] : [true,false];
+    const zigzag = settings.layout === 'zigzag';
+    for (const [insetX,insetY] of searchOffsets) {
+      for (const transpose of transposes) {
+        const w = transpose ? height : width, h = transpose ? width : height;
+        const mx = margin+w*insetX, my = margin+h*insetY;
+        const frame = {left:mx,right:w-mx,top:my,bottom:h-my};
+        const run = frame.right-frame.left, rise = frame.bottom-frame.top;
+        if (run <= 2*minimum || rise <= 2*minimum) continue;
+        for (let passes = 3; passes <= 10; passes++) {
+          // Give diagonal sweeps enough rise to read as a zigzag while
+          // reserving enough room for separate lanes at each return bend.
+          const slant = zigzag ? Math.min(rise*0.24,(rise-2.18*minimum*(passes-1))/passes) : 0;
+          if (zigzag && slant < Math.min(5,run*0.04)) break;
+          const connector = (rise-slant)/(passes-1)-slant;
+          const radius = connector*(zigzag ? 0.54 : 0.5);
+          if (radius < minimum-EPS) break;
+          const lines = bundle(polyline(frame,passes,slant),() => radius,minimum,settings);
+          if (!lines) continue;
+          yield orient(lines,point,transpose,settings.clockwise);
+        }
+      }
+    }
+  }
+
+  function* openCandidates(settings,model) {
+    const half = (settings.tracks-1)*settings.lanePitch/2;
+    for (const lanes of sweepCandidates(settings,localFrame(settings,model),clearance(settings,model)+half)) {
+      yield {lanes};
+    }
+  }
+
+  function customRegion(settings,box) {
+    const {areaX,areaY,areaWidth,areaHeight} = settings;
+    return {x:box.x+box.width*areaX/100,y:box.y+box.height*areaY/100,
+      width:box.width*areaWidth/100,height:box.height*areaHeight/100};
+  }
+
+  function* areaCandidates(settings,model) {
+    const box = model.box;
+    const regions = settings.areaMode === 'custom' ? [customRegion(settings,box)] :
+      [0.52,0.60,0.68,0.76,0.84,0.92,1].map(fraction => ({
+        x:box.x+box.width*(1-fraction)/2,y:box.y+box.height*(1-fraction)/2,
+        width:box.width*fraction,height:box.height*fraction
+      }));
+    const margin = settings.diameter/2+(settings.tracks-1)*settings.lanePitch/2+0.015;
+    for (const region of regions) {
+      const frame = {...region,point:(x,y) => ({x:x+region.x,y:y+region.y})};
+      const search = settings.areaMode === 'custom' ? offsets : [[0,0],[0.045,0],[0,0.045],[0.07,0.07]];
+      for (const lanes of sweepCandidates(settings,frame,margin,search)) yield {lanes,region};
+    }
+  }
+
+  function* coilCandidates(settings,model) {
+    const {width,height,point} = localFrame(settings,model);
+    const half = (settings.tracks-1)*settings.lanePitch/2;
+    const margin = clearance(settings,model)+half;
+    const minimum = half+innerRadius(settings);
+    const finishInset = half+Math.max(2*settings.pitch,settings.diameter+settings.web+3);
+    const orientations = width > height ? [true,false] : [false,true];
+    for (const [insetX,insetY] of offsets) {
+      for (const transpose of orientations) {
+        const w = transpose ? height : width, h = transpose ? width : height;
+        const left = margin+w*insetX, right = w-left;
+        const top = margin+h*insetY, bottom = h-top;
+        const span = right-left, heightUsed = bottom-top;
+        if (span <= 4*minimum || heightUsed <= finishInset+4*minimum) continue;
+        const middle = (left+right)/2;
+        const outerTurn = span/2, returnTurn = (right-middle)/2;
+        for (const trim of [0,0.025,0.05,0.08,0.12]) {
+          const start = bottom-heightUsed*trim;
+          const points = [
+            {x:left,y:start},{x:left,y:top},{x:right,y:top},
+            {x:right,y:bottom},{x:middle,y:bottom},{x:middle,y:top+finishInset}
+          ];
+          const lines = bundle(points,i => i <= 2 ? outerTurn : returnTurn,minimum,settings);
+          if (lines) yield {lanes:orient(lines,point,transpose,settings.clockwise)};
+        }
+      }
+    }
+  }
+
+  function* loopCandidates(settings,model) {
+    const {width,height,point} = localFrame(settings,model);
+    const stock = clearance(settings,model);
+    const laneSpan = (settings.tracks-1)*settings.lanePitch;
+    const minimum = laneSpan+innerRadius(settings);
+    const transposes = width >= height ? [false,true] : [true,false];
+    for (const [insetX,insetY] of offsets) {
+      for (const transpose of transposes) {
+        // Insets are tried in both orientations so a nonrectangular board can
+        // still fit a smooth loop without following its silhouette.
+        if (insetX === insetY && transpose !== transposes[0]) continue;
+        const mx = stock+width*(transpose ? insetY : insetX);
+        const my = stock+height*(transpose ? insetX : insetY);
+        const largest = Math.min(width-2*mx,height-2*my)/2;
+        if (largest < minimum) continue;
+        for (const factor of [1,0.96,0.88,0.78,0.69,0.58,0.46]) {
+          const radius = largest*factor;
+          if (radius < minimum) break;
+          const centers = [
+            {x:width-mx-radius,y:my+radius},{x:width-mx-radius,y:height-my-radius},
+            {x:mx+radius,y:height-my-radius},{x:mx+radius,y:my+radius}
+          ];
+          const sections = Math.max(20,Math.min(180,Math.ceil(Math.PI/2 /
+            (2*Math.acos(1-Math.min(0.04,settings.tolerance)/radius)))));
+          const samples = centers.flatMap((center,i) =>
+            Array.from({length:sections+1},(_,j) => {
+              const angle = (i-1+j/sections)*Math.PI/2;
+              return {center,x:Math.cos(angle),y:Math.sin(angle)};
+            }));
+          const sample = (row,r) => point(row.center.x+row.x*r,row.center.y+row.y*r);
+          const rows = [];
+          for (const row of samples) {
+            if (!rows.length || distance(sample(row,radius),sample(rows.at(-1),radius)) > EPS) rows.push(row);
+          }
+          if (distance(sample(rows[0],radius),sample(rows.at(-1),radius)) < EPS) rows.pop();
+          const lanes = Array.from({length:settings.tracks},(_,lane) =>
+            rows.map(row => sample(row,radius-lane*settings.lanePitch)));
+          yield {lanes};
+        }
+      }
+    }
+  }
+
+  return {zigzag:openCandidates,serpentine:openCandidates,loop:loopCandidates,coil:coilCandidates,
+    area:areaCandidates,customRegion};
+})();
+
+</script>
+  <script>
+JITS.svgImport = (() => {
+  const {bounds, ellipse, roundedRect, distance, mix, contains, crossing, area} = JITS.geometry;
+  const NS = 'http://www.w3.org/2000/svg';
+  const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/iy;
+  const SIZE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(mm|cm|in|pt|pc|px|q)?$/i;
+  const factors = {mm: 1, cm: 10, in: 25.4, pt: 25.4/72, pc: 25.4/6, q: 0.25, px: 25.4/96};
+  const geometry = new Set(['path','rect','circle','ellipse','polygon','polyline','line']);
+  const ignored = new Set(['title','desc','metadata','defs']);
+
+  function length(value, fallback) {
+    if (value === null) return fallback;
+    const match = value.trim().match(SIZE);
+    if (!match) throw new Error('Unsupported SVG length: ' + value.slice(0,50));
+    const n = parseFloat(value) * factors[match[1]?.toLowerCase() || 'px'];
+    if (!Number.isFinite(n) || Math.abs(n) > 1e8) throw new Error('An SVG length is out of range.');
+    return n;
+  }
+
+  function reader(data) {
+    let index = 0;
+    function skip() {
+      while (index < data.length && /[\s,]/.test(data[index])) index++;
+    }
+    return {
+      peek() { skip(); return data[index]; },
+      letter() { skip(); return data[index++]; },
+      number(flag = false) {
+        skip();
+        if (flag && /[01]/.test(data[index] || '')) return Number(data[index++]);
+        NUMBER.lastIndex = index;
+        const match = flag ? null : NUMBER.exec(data);
+        if (!match || !Number.isFinite(Number(match[0])) || Math.abs(Number(match[0])) > 1e8) {
+          throw new Error('Invalid or out-of-range SVG geometry near character ' + index + '.');
+        }
+        index = NUMBER.lastIndex;
+        return Number(match[0]);
+      }
+    };
+  }
+
+  function numbers(data) {
+    const input = reader(data);
+    const result = [];
+    while (input.peek() !== undefined) result.push(input.number());
+    return result;
+  }
+
+  function transformList(data) {
+    let result = new DOMMatrix();
+    let rest = data.trim();
+    while (rest) {
+      const match = /^([a-zA-Z]+)\s*\(([^()]*)\)[\s,]*/.exec(rest);
+      if (!match) throw new Error('Unsupported SVG transform.');
+      const [, cmd, raw] = match, a = numbers(raw);
+      let next = new DOMMatrix();
+      if (cmd === 'matrix' && a.length === 6) next = new DOMMatrix(a);
+      else if (cmd === 'translate' && [1,2].includes(a.length)) next.translateSelf(a[0], a[1] || 0);
+      else if (cmd === 'scale' && [1,2].includes(a.length)) next.scaleSelf(a[0], a[1] ?? a[0]);
+      else if (cmd === 'rotate' && [1,3].includes(a.length)) {
+        next.translateSelf(a[1] || 0, a[2] || 0).rotateSelf(a[0]).translateSelf(-(a[1] || 0), -(a[2] || 0));
+      } else if (cmd === 'skewX' && a.length === 1) next.skewXSelf(a[0]);
+      else if (cmd === 'skewY' && a.length === 1) next.skewYSelf(a[0]);
+      else throw new Error('Unsupported SVG transform: ' + cmd);
+      result = result.multiply(next);
+      rest = rest.slice(match[0].length);
+    }
+    return result;
+  }
+
+  function pointSegment(p, a, b) {
+    const x = b.x-a.x, y = b.y-a.y, d = x*x+y*y;
+    const t = d ? Math.max(0, Math.min(1, ((p.x-a.x)*x+(p.y-a.y)*y)/d)) : 0;
+    return distance(p, mix(a,b,t));
+  }
+
+  function bezier(points, tolerance, push, level = 0) {
+    if (points.slice(1,-1).every(p => pointSegment(p, points[0], points.at(-1)) <= tolerance)) {
+      push(points.at(-1));
+      return;
+    }
+    if (level >= 23) throw new Error('A curve is too complex at this tolerance.');
+    const left = [points[0]], right = [points.at(-1)];
+    while (points.length > 1) {
+      points = points.slice(1).map((p,i) => mix(points[i],p,0.5));
+      left.push(points[0]);
+      right.unshift(points.at(-1));
+    }
+    bezier(left, tolerance, push, level+1);
+    bezier(right, tolerance, push, level+1);
+  }
+
+  function arc(a, b, rx, ry, rotation, large, sweep, tolerance, push) {
+    rx = Math.abs(rx); ry = Math.abs(ry);
+    if (distance(a,b) < 1e-12) return;
+    if (!rx || !ry) { push(b); return; }
+    const phi = rotation * Math.PI / 180, cos = Math.cos(phi), sin = Math.sin(phi);
+    const dx = (a.x-b.x)/2, dy = (a.y-b.y)/2;
+    const x = cos*dx + sin*dy, y = -sin*dx + cos*dy;
+    const scale = Math.max(1, Math.hypot(x/rx,y/ry));
+    rx *= scale; ry *= scale;
+    const u = x/rx, v = y/ry;
+    const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, 1/(u*u+v*v)-1));
+    const cx = k*v, cy = -k*u;
+    const start = Math.atan2(v-cy,u-cx);
+    let delta = Math.atan2(-v-cy,-u-cx) - start;
+    if (sweep && delta < 0) delta += 2*Math.PI;
+    if (!sweep && delta > 0) delta -= 2*Math.PI;
+    const mx = (a.x+b.x)/2 + cos*cx*rx - sin*cy*ry;
+    const my = (a.y+b.y)/2 + sin*cx*rx + cos*cy*ry;
+    const pieces = ellipse(0, 0, rx, ry, tolerance, start, delta);
+    for (const p of pieces.slice(1,-1)) push({x: mx+cos*p.x-sin*p.y, y: my+sin*p.x+cos*p.y});
+    push(b);
+  }
+
+  function paths(data, tolerance) {
+    const input = reader(data), result = [];
+    let p = {x:0,y:0}, start, command = '', prior = '', control, contour, count = 0;
+    function push(q) {
+      if (++count > 18000) throw new Error('This path has too many sampled points. Increase curve tolerance or simplify it.');
+      contour.points.push(q);
+    }
+    while (input.peek() !== undefined) {
+      if (/[a-z]/i.test(input.peek())) command = input.letter();
+      else if (!command) throw new Error('A path command is required.');
+      const type = command.toUpperCase(), relative = command !== type;
+      const number = flag => input.number(flag);
+      const point = () => ({x:number() + (relative ? p.x : 0), y:number() + (relative ? p.y : 0)});
+      if (type === 'M') {
+        p = start = point();
+        contour = {points:[], closed:false};
+        result.push(contour);
+        push(p);
+        command = relative ? 'l' : 'L';
+      } else {
+        if (!contour) throw new Error('A path must start with a move command.');
+        if (type === 'Z') {
+          if (contour.closed) throw new Error('A path has consecutive close commands.');
+          contour.closed = true;
+          p = start;
+          command = '';
+        } else {
+          if (contour.closed) {
+            start = p;
+            contour = {points:[], closed:false};
+            result.push(contour);
+            push(p);
+          }
+          let end;
+          if (type === 'L') { end = point(); push(end); }
+          else if (type === 'H') { end = {x:number()+(relative?p.x:0), y:p.y}; push(end); }
+          else if (type === 'V') { end = {x:p.x, y:number()+(relative?p.y:0)}; push(end); }
+          else if (type === 'C' || type === 'S') {
+            const a = type === 'C' ? point() : ['C','S'].includes(prior) ? mix(control,p,2) : p;
+            control = point(); end = point();
+            bezier([p,a,control,end],tolerance,push);
+          } else if (type === 'Q' || type === 'T') {
+            control = type === 'Q' ? point() : ['Q','T'].includes(prior) ? mix(control,p,2) : p;
+            end = point();
+            bezier([p,control,end],tolerance,push);
+          } else if (type === 'A') {
+            const rx = number(), ry = number(), rotation = number(), large = number(true), sweep = number(true);
+            end = point();
+            arc(p,end,rx,ry,rotation,large,sweep,tolerance,push);
+          } else throw new Error('Unsupported SVG path command: ' + command);
+          p = end;
+        }
+      }
+      prior = type;
+    }
+    return result;
+  }
+
+  function viewport(root) {
+    const box = root.hasAttribute('viewBox') ? numbers(root.getAttribute('viewBox')) : null;
+    if (box && (box.length !== 4 || box[2] <= 0 || box[3] <= 0)) throw new Error('The SVG viewBox is invalid.');
+    const attr = key => {
+      const value = root.getAttribute(key);
+      return value?.trim().endsWith('%') && box ? null : value;
+    };
+    const w = length(attr('width'), NaN), h = length(attr('height'), NaN);
+    if (w <= 0 || h <= 0) throw new Error('SVG width and height must be positive.');
+    if (!box) return new DOMMatrix().scaleSelf(factors.px, factors.px);
+    const [x,y,vw,vh] = box;
+    const viewportWidth = w || (h ? h * vw / vh : vw * factors.px);
+    const viewportHeight = h || (w ? w * vh / vw : vh * factors.px);
+    let sx = viewportWidth / vw, sy = viewportHeight / vh;
+    let dx = 0, dy = 0;
+    const [aspect,mode] = (root.getAttribute('preserveAspectRatio') || 'xMidYMid meet').trim().split(/\s+/);
+    if (aspect !== 'none') {
+      const scale = mode === 'slice' ? Math.max(sx,sy) : Math.min(sx,sy);
+      sx = sy = scale;
+      const align = /^x(Min|Mid|Max)Y(Min|Mid|Max)$/.exec(aspect);
+      const factor = {Min:0,Mid:0.5,Max:1};
+      dx = (viewportWidth-vw*scale) * factor[align?.[1] || 'Mid'];
+      dy = (viewportHeight-vh*scale) * factor[align?.[2] || 'Mid'];
+    }
+    return new DOMMatrix([sx,0,0,sy,dx-x*sx,dy-y*sy]);
+  }
+
+  function contours(element, tolerance) {
+    const tag = element.localName;
+    const get = (key, fallback = 0) => length(element.getAttribute(key),fallback*factors.px) / factors.px;
+    if (tag === 'path') return paths(element.getAttribute('d') || '', tolerance);
+    if (tag === 'polygon' || tag === 'polyline') {
+      const coordinates = numbers(element.getAttribute('points') || '');
+      if (coordinates.length % 2 || coordinates.length < 4) throw new Error('Invalid SVG point list.');
+      return [{closed:tag === 'polygon',points:coordinates.filter((_,i) => !(i%2)).map((x,i) => ({x,y:coordinates[i*2+1]}))}];
+    }
+    if (tag === 'line') return [{closed:false,points:[{x:get('x1'),y:get('y1')},{x:get('x2'),y:get('y2')}]}];
+    if (tag === 'rect') {
+      const w = get('width'), h = get('height');
+      const rx = get('rx',get('ry')), ry = get('ry',rx);
+      if (w <= 0 || h <= 0 || rx < 0 || ry < 0) throw new Error('Invalid rectangle dimensions.');
+      return [{closed:true,points:roundedRect(get('x'),get('y'),w,h,Math.min(w/2,rx),Math.min(h/2,ry),tolerance)}];
+    }
+    const rx = get(tag === 'circle' ? 'r' : 'rx'), ry = tag === 'circle' ? rx : get('ry');
+    if (rx <= 0 || ry <= 0) throw new Error('Invalid ellipse dimensions.');
+    return [{closed:true,points:[0,1,2,3].flatMap(i =>
+      ellipse(get('cx'),get('cy'),rx,ry,tolerance,i*Math.PI/2,Math.PI/2).slice(0,-1))}];
+  }
+
+  function parse(source, tolerance = 0.025, outputScale = 1) {
+    if (!source || source.length > 2000000) throw new Error('Choose an SVG smaller than 2 MB.');
+    if (/<!DOCTYPE|<!ENTITY/i.test(source)) throw new Error('SVG declarations and entities are not supported.');
+    const document = new DOMParser().parseFromString(source,'image/svg+xml');
+    const root = document.documentElement;
+    if (document.querySelector('parsererror') || root.localName !== 'svg' || (root.namespaceURI && root.namespaceURI !== NS)) {
+      throw new Error('The file is not well-formed SVG.');
+    }
+    const unsupported = new Set(), notes = new Set(), items = [];
+    if (/\bslice\b/.test(root.getAttribute('preserveAspectRatio') || '')) {
+      notes.add('The SVG viewport clipping was omitted. Review the complete imported contours.');
+    }
+    let vertices = 0, nodes = 0;
+    function visit(element, matrix, fillRule, depth) {
+      if (++nodes > 2500 || depth > 50) throw new Error('The SVG nesting or object count exceeds the import limit.');
+      if (element.namespaceURI !== root.namespaceURI) { unsupported.add(element.localName); return; }
+      const tag = element.localName;
+      if (ignored.has(tag)) return;
+      if (tag !== 'g' && element !== root && !geometry.has(tag)) { unsupported.add(tag); return; }
+      const attributes = [...element.attributes];
+      if (attributes.some(a => /^on/i.test(a.name) || /href$/i.test(a.name))) notes.add('Event handlers and references were omitted.');
+      const style = element.getAttribute('style') || '';
+      if (element.getAttribute('display') === 'none' || element.getAttribute('visibility') === 'hidden' ||
+        /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(style)) {
+        notes.add('Hidden artwork was omitted.');
+        return;
+      }
+      if (style || attributes.some(a => ['class','clip-path','mask','filter','marker-start','marker-end'].includes(a.name) || /url\s*\(/i.test(a.value))) {
+        notes.add('Styles and rendering effects were omitted. Review the normalized contours.');
+      }
+      if (element.hasAttribute('transform')) matrix = matrix.multiply(transformList(element.getAttribute('transform')));
+      const rule = element.getAttribute('fill-rule') || (/fill-rule\s*:\s*evenodd/i.test(style) ? 'evenodd' : fillRule);
+      if (element === root || tag === 'g') {
+        for (const child of element.children) visit(child,matrix,rule,depth+1);
+        return;
+      }
+      const scale = Math.sqrt(matrix.a**2 + matrix.b**2 + matrix.c**2 + matrix.d**2) * outputScale;
+      const index = nodes;
+      if (!Number.isFinite(scale) || scale < 1e-10) {
+        notes.add('Degenerate or invalid transforms were omitted.');
+        return;
+      }
+      try {
+        const sampled = contours(element,tolerance/scale);
+        const mapped = sampled.map((item,i) => {
+          const points = item.points.map(p => ({
+            x: matrix.a*p.x + matrix.c*p.y + matrix.e, y: matrix.b*p.x + matrix.d*p.y + matrix.f
+          }));
+          if (points.some(p => !Number.isFinite(p.x+p.y) || Math.max(Math.abs(p.x),Math.abs(p.y)) > 1e9)) {
+            throw new Error('Transformed SVG coordinates exceed the import range.');
+          }
+          const closed = item.closed || (points.length > 2 && distance(points[0],points.at(-1)) < 1e-8);
+          if (closed && points.length && distance(points[0],points.at(-1)) < 1e-8) points.pop();
+          const label = (element.getAttribute('id') || tag + ' ' + index).slice(0,80);
+          return {points,closed,label:sampled.length > 1 ? label + ' · contour ' + (i+1) : label,
+            id:index+'-'+i, element:index, rule};
+        });
+        vertices += mapped.reduce((sum,item) => sum+item.points.length,0);
+        if (vertices > 24000 || items.length + mapped.length > 240) throw new Error('SVG detail exceeds the import limit.');
+        items.push(...mapped.filter(item => item.points.length > 1));
+      } catch (error) {
+        notes.add('An object was omitted: ' + error.message);
+      }
+    }
+    visit(root,viewport(root),'nonzero',0);
+    if (!items.length) throw new Error('The SVG has no supported visible geometry.' +
+      (unsupported.size ? ' Unsupported: ' + [...unsupported].join(', ') + '.' : '') +
+      (notes.size ? ' ' + [...notes].slice(0,2).join(' ') : ''));
+    const candidates = items.filter(item => item.closed && item.points.length >= 3);
+    for (const item of candidates) {
+      item.selfIntersecting = crossing([JITS.geometry.clean(item.points)]);
+      item.invalid = item.selfIntersecting || Math.abs(area(item.points)) < 1e-10;
+    }
+    if (candidates.some(item => item.selfIntersecting)) notes.add('At least one closed contour self-intersects.');
+    if (candidates.some(item => item.invalid && !item.selfIntersecting)) notes.add('At least one closed contour has invalid or zero-area geometry.');
+    if (candidates.length > 1) notes.add('Multiple closed contours found. Review the outline and cutout assignments.');
+    const outer = candidates.filter(item => !item.invalid && !candidates.some(other =>
+      other !== item && !other.invalid && (Math.abs(area(other.points)) > Math.abs(area(item.points))) &&
+      contains(item.points[0],other.points)));
+    if (outer.length > 1) notes.add('Multiple disconnected outlines found.');
+    const open = items.filter(item => !item.closed).length;
+    if (open) notes.add(open + ' open contour(s) kept as decorative engraving.');
+    if (unsupported.size) notes.add('Unsupported SVG elements omitted: ' + [...unsupported].sort().join(', ') + '.');
+    if (!candidates.length) notes.add('No closed board boundary was found.');
+    if (candidates.length > 1 && !outer.length) notes.add('The board boundary is ambiguous.');
+    return {items,candidates,outer,warnings:[...notes]};
+  }
+
+  function nested(data, id) {
+    const base = data.candidates.find(item => item.id === id);
+    if (!base) return [];
+    return data.candidates.filter(item => item.element === base.element && item !== base &&
+      !item.invalid && contains(item.points[0],base.points) && !crossing([base.points,item.points]) &&
+      !data.candidates.some(parent => parent !== base && parent !== item && parent.element === base.element &&
+        !parent.invalid && contains(parent.points[0],base.points) &&
+        Math.abs(area(parent.points)) > Math.abs(area(item.points)) && contains(item.points[0],parent.points)));
+  }
+
+  function suggestedCutouts(data, id) {
+    const base = data.candidates.find(item => item.id === id);
+    return nested(data,id).filter(item => item.rule === 'evenodd' ||
+      Math.sign(area(item.points)) !== Math.sign(area(base.points))).map(item => item.id);
+  }
+
+  function assign(data, id, cutoutIds) {
+    const boundary = data.candidates.find(item => item.id === id);
+    const cutouts = cutoutIds.map(key => data.candidates.find(item => item.id === key));
+    const warnings = [...data.warnings];
+    if (data.candidates.length > 1 && !id) warnings.push('Choose which contour is the outside boundary.');
+    if (cutouts.length) warnings.push(cutouts.length + ' internal cutout(s) assigned.');
+    if (nested(data,id).some(item => !cutoutIds.includes(item.id))) {
+      warnings.push('Additional nested compound contours remain engraving. Review the cutout checkboxes.');
+    }
+    if (cutouts.some(item => !item || item.invalid || item === boundary)) throw new Error('One of the selected cutouts is invalid or missing.');
+    return {outline:boundary?.points,cutouts:cutouts.map(item => item.points),warnings,
+      engraving:data.items.filter(item => item !== boundary && !cutoutIds.includes(item.id))};
+  }
+
+  function forSettings(data, settings) {
+    const item = data.candidates.find(item => item.id === settings.boundary);
+    if (!item) return {data,model:assign(data,settings.boundary,settings.cutouts)};
+    const box = bounds(item.points);
+    const scale = Math.max(settings.width/box.width,settings.height/box.height);
+    const refined = item.invalid || !Number.isFinite(scale) ? data :
+      parse(settings.source,settings.tolerance,Math.max(0.01,scale)*1.02);
+    return {data:refined,model:assign(refined,settings.boundary,settings.cutouts)};
+  }
+
+  return {parse, assign, suggestedCutouts, forSettings};
+})();
+
+</script>
+  <script>
+JITS.validation = (() => {
+  const {EPS, distance, intersects, stockDistance, contains, inRegion} = JITS.geometry;
+  const {SCORE, START, WIN} = JITS.rules;
+
+  function nearestHoles(holes, threshold, invalid) {
+    let closest = Infinity;
+    for (let i = 1; i < holes.length; i++) {
+      closest = Math.min(closest, distance(holes[i-1], holes[i]) - holes[i-1].r - holes[i].r);
+    }
+    if (!Number.isFinite(closest)) return closest;
+    const maxRadius = Math.max(...holes.map(hole => hole.r));
+    const cellSize = Math.max(0.05, 2 * maxRadius + Math.max(closest, threshold));
+    const grid = new Map();
+    holes.forEach((hole, index) => {
+      const x = Math.floor(hole.x / cellSize), y = Math.floor(hole.y / cellSize);
+      for (let i = -1; i <= 1; i++) {
+        for (let j = -1; j <= 1; j++) {
+          for (const otherIndex of grid.get((x+i) + ',' + (y+j)) || []) {
+            const other = holes[otherIndex];
+            const web = distance(hole, other) - hole.r - other.r;
+            closest = Math.min(closest, web);
+            if (web < threshold - EPS) {
+              invalid.add(index);
+              invalid.add(otherIndex);
+            }
+          }
+        }
+      }
+      const key = x + ',' + y;
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(index);
+    });
+    return closest;
+  }
+
+  function routeMeetsCutout(route, cutout) {
+    if (contains(route[0], cutout)) return true;
+    return route.slice(1).some((b, i) => cutout.some((c, j) =>
+      intersects(route[i], b, c, cutout[(j+1) % cutout.length])));
+  }
+
+  function check(settings, model, layout) {
+    const {holes} = layout;
+    const invalid = new Set(), thin = new Set();
+    const errors = [...layout.errors], warnings = [...model.warnings];
+    const counts = {scoring: 0, starting: 0, finishing: 0, counters: 0};
+    let minEdge = Infinity, outsideStock = 0, outsideArea = 0;
+    holes.forEach((hole, index) => {
+      counts[hole.kind]++;
+      const clearance = stockDistance(hole, model) - hole.r - model.machiningTolerance;
+      if (clearance < settings.edge - EPS || clearance < -EPS) {
+        outsideStock++;
+        invalid.add(index);
+      }
+      if (layout.region && !inRegion(hole,layout.region,hole.r)) {
+        outsideArea++;
+        invalid.add(index);
+      }
+      minEdge = Math.min(minEdge, clearance);
+    });
+    if (outsideStock) errors.push(outsideStock + ' holes violate the outline or cutout clearance.');
+    if (outsideArea) errors.push(outsideArea + ' holes extend outside the selected track area.');
+    const region = layout.region;
+    if (region && layout.routes?.some(route => route.some(point => !inRegion(point,region)))) {
+      errors.push('A scoring route crosses the selected track area.');
+    }
+    const minWeb = nearestHoles(holes, settings.web, thin);
+    if (thin.size) errors.push(thin.size + ' holes overlap or leave less than the required material between holes.');
+    thin.forEach(index => invalid.add(index));
+    if (layout.routes?.some(route => model.cutouts.some(cutout => routeMeetsCutout(route, cutout)))) {
+      errors.push('A scoring route crosses an internal cutout.');
+    }
+    if (settings.layout !== 'perimeter' && layout.routes?.some(route => !contains(route[0],model.outline) ||
+      route.slice(1).some((b,i) => model.outline.some((c,j) =>
+        intersects(route[i],b,c,model.outline[(j+1)%model.outline.length]))))) {
+      errors.push('A scoring route crosses the board outline.');
+    }
+    if (settings.depth >= settings.thickness) errors.push('Peg hole depth must be less than board thickness for blind drilling.');
+    if (holes.length) {
+      const correct = Array.from({length: settings.tracks}, (_, lane) => {
+        const track = holes.filter(hole => hole.lane === lane);
+        return track.filter(hole => hole.kind === 'starting').map(hole => hole.score).join(',') === '-1,0' &&
+          track.filter(hole => hole.kind === 'scoring').every((hole, i) => hole.score === i + 1) &&
+          track.filter(hole => hole.kind === 'scoring').length === SCORE &&
+          track.filter(hole => hole.kind === 'finishing' && hole.score === WIN).length === (settings.shared ? 0 : 1);
+      }).every(Boolean);
+      if (!correct || counts.starting !== START * settings.tracks ||
+        counts.finishing !== (settings.shared ? 1 : settings.tracks) ||
+        holes.filter(hole => hole.kind === 'finishing' && hole.lane === -1 && hole.score === WIN).length !== (settings.shared ? 1 : 0)) {
+        errors.push('A track is missing part of its scoring sequence.');
+      }
+      if (settings.counters && counts.counters !== 5 * settings.tracks && !layout.errors.length) {
+        errors.push('One or more game counter rows are incomplete.');
+      }
+    } else if (!errors.length) {
+      errors.push('The design has no complete scoring tracks.');
+    }
+    if (!settings.endpoints || !settings.separators) warnings.push('Retain the start, finish and lane markings or add equivalent engraving before use.');
+    return {valid: errors.length === 0, errors, warnings, counts, minWeb, minEdge, invalid};
+  }
+
+  function generate(settings, imported) {
+    let model;
+    try {
+      JITS.project.checkSettings(settings);
+      model = JITS.geometry.board(settings, imported);
+      const layout = JITS.geometry.layout(settings,model,candidate => check(settings,model,candidate));
+      return {model, layout, validation: check(settings, model, layout)};
+    } catch (error) {
+      const layout = {holes: [], lanes: [], stations: [], marks: [], available: 0,
+        required: JITS.rules.schedule(settings.pitch,settings.groupExtra,0,settings.pattern,JITS.rules.closedLayout(settings.layout)).minimum};
+      const validation = {valid: false, errors: [error.message], warnings: imported?.warnings || [],
+        counts: {scoring: 0, starting: 0, finishing: 0, counters: 0}, invalid: new Set()};
+      return {model, layout, validation};
+    }
+  }
+
+  return {generate, check};
+})();
+
+
+</script>
+  <script>
+JITS.manufacture = (() => {
+  const {bounds, distance, mix, stockDistance, inRegion} = JITS.geometry;
+  const layers = [
+    ['outline','Board outline','#e0634c',1], ['cutouts','Internal cutouts','#d594ec',6],
+    ['scoring','Scoring holes','#30a7f7',5], ['starting','Starting holes','#efaa49',2],
+    ['finishing','Finishing holes','#66b47b',3], ['counters','Game counter holes','#65bcab',4],
+    ['numbering','Score numbering','#f0d098',30], ['separators','Track separators','#aaa8a2',8],
+    ['grouping','Group separators','#aebbc4',9], ['labels','Start and finish labels','#edca72',51],
+    ['skunks','Skunk markers','#da8748',32], ['engraving','Decorative engraving','#8cc3d0',140]
+  ];
+  const glyph = {
+    '0':'02 00 20 24 04 02', '1':'01 10 14|04 24', '2':'00 20 22 02 04 24',
+    '3':'00 20 24 04|02 22', '4':'00 02 22|20 24', '5':'20 00 02 22 24 04',
+    '6':'20 00 04 24 22 02', '7':'00 20 04', '8':'02 00 20 24 04 02 22',
+    '9':'22 02 00 20 24 04', A:'04 00 20 24|02 22', B:'04 00 10 21 12 23 14 04|02 12',
+    C:'20 00 04 24', D:'04 00 10 21 23 14 04', E:'20 00 04 24|02 22', F:'20 00 04|02 22',
+    G:'20 00 04 24 22 12', H:'00 04|20 24|02 22', I:'00 20|10 14|04 24',
+    K:'00 04|20 02 24', N:'04 00 24 20', R:'04 00 20 22 02 24',
+    S:'20 00 02 22 24 04', T:'00 20|10 14', U:'00 04 24 20', W:'00 04 12 24 20'
+  };
+
+  function textPaths(text, center, size) {
+    const unit = size / 4;
+    const advance = unit * 3.2;
+    const left = center.x - (text.length * advance - (advance - 2 * unit)) / 2;
+    return [...text].flatMap((letter,i) => (glyph[letter] || '').split('|').filter(Boolean).map(stroke => ({
+      points:stroke.split(' ').map(pair => ({x:left+i*advance+Number(pair[0])*unit,y:center.y+(Number(pair[1])-2)*unit})),
+      closed:false
+    })));
+  }
+
+  function layerGeometry(settings, data) {
+    const {model, layout} = data;
+    const groups = Object.fromEntries(layers.map(([id]) => [id,[]]));
+    if (!model) return groups;
+    groups.outline.push({points:model.outline,closed:true});
+    groups.cutouts.push(...model.cutouts.map(points => ({points,closed:true})));
+    groups.engraving.push(...model.engraving);
+    for (const hole of layout.holes) groups[hole.kind].push(hole);
+    const {stations,marks,routes,holes} = layout;
+    if (!stations.length) return groups;
+    const approach = (p,a,b,extra) => {
+      const n = distance(a,b) || 1;
+      return {x:p.x+(b.x-a.x)*extra/n,y:p.y+(b.y-a.y)*extra/n};
+    };
+    function within(a,b,margin) {
+      if (layout.region && (!inRegion(a,layout.region,margin) || !inRegion(b,layout.region,margin))) return false;
+      const midpoint = mix(a,b,0.5);
+      if ([a,b,midpoint].some(p => stockDistance(p,model) < margin)) return false;
+      const length = distance(a,b);
+      return holes.every(h => {
+        if (distance(midpoint,h) > length / 2 + h.r + margin) return true;
+        const dx = b.x-a.x, dy = b.y-a.y;
+        const fraction = length ? Math.max(0,Math.min(1,((h.x-a.x)*dx+(h.y-a.y)*dy)/(length*length))) : 0;
+        return distance(h,mix(a,b,fraction)) > h.r+margin;
+      });
+    }
+    const labelBoxes = [];
+    function addLabel(group,text,candidates,size) {
+      for (const center of candidates) {
+        const paths = textPaths(text,center,size);
+        const box = bounds(paths.flatMap(path => path.points));
+        const clear = labelBoxes.every(other => box.right+0.5 < other.x || other.right+0.5 < box.x ||
+          box.bottom+0.5 < other.y || other.bottom+0.5 < box.y);
+        if (clear && paths.every(path => path.points.slice(1).every((p,i) => within(path.points[i],p,0.25)))) {
+          groups[group].push(...paths);
+          labelBoxes.push(box);
+          return true;
+        }
+      }
+      return false;
+    }
+    function labelCandidates(points, offset, stagger = false) {
+      const a = points[0], b = points.at(-1);
+      const candidates = [offset, offset+2.5, offset+5, offset+9, -offset]
+        .map(extra => approach(extra > 0 ? b : a,a,b,extra));
+      if (!stagger) return candidates;
+      const length = distance(a,b) || 1;
+      return candidates.concat(candidates.slice(0,4).flatMap(p => [3,-3,6,-6].map(shift => ({
+        x:p.x-(b.y-a.y)*shift/length,y:p.y+(b.x-a.x)*shift/length
+      }))));
+    }
+    function line(group, points) {
+      let run = [];
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i], b = points[i+1];
+        if (distance(a,b) > 1e-7 && within(a,b,0.18)) {
+          if (!run.length) run.push(a);
+          run.push(b);
+        } else if (run.length) {
+          groups[group].push({points:run,closed:false});
+          run = [];
+        }
+      }
+      if (run.length) groups[group].push({points:run,closed:false});
+    }
+    if (settings.separators && routes) {
+      for (let i = 0; i < settings.tracks-1; i++) {
+        const mid = routes[i].map((p,j) => mix(p,routes[i+1][j],0.5));
+        if (settings.shared) mid.pop();
+        // Split long straight sections so a local conflict does not erase a whole side.
+        const points = mid.flatMap((p,j) => {
+          if (!j) return [p];
+          const before = mid[j-1], pieces = Math.max(1,Math.ceil(distance(before,p)/3));
+          return Array.from({length:pieces},(_,k) => mix(before,p,(k+1)/pieces));
+        });
+        line('separators',points);
+      }
+    }
+    for (const entry of marks) {
+      const {score,points} = entry;
+      const skunk = settings.skunk && JITS.rules.SKUNK.includes(score);
+      if (settings.groupLines || skunk) {
+        line(skunk ? 'skunks' : 'grouping',[approach(points[0],points[0],points.at(-1),-0.7),
+          approach(points.at(-1),points[0],points.at(-1),0.7)]);
+      }
+      if (skunk) addLabel('skunks',score === 60 ? 'DS' : 'S',labelCandidates(points,settings.fontSize*2.7),settings.fontSize*0.85);
+    }
+    if (settings.numbers) {
+      for (const station of stations) {
+        if (station.score > 0 && station.score <= 120 && station.score % settings.interval === 0) {
+          addLabel('numbering',String(station.score),labelCandidates(station.points,settings.fontSize+settings.diameter/2),settings.fontSize);
+        }
+      }
+    }
+    const startMarked = !settings.endpoints || addLabel('labels','START',
+      labelCandidates(stations[0].points,settings.fontSize+2.5,true),Math.min(settings.fontSize,5));
+    const finishMarked = !settings.endpoints || addLabel('labels','121',
+      labelCandidates(stations.at(-1).points,settings.fontSize+2.5,true),Math.min(settings.fontSize,5));
+    if (settings.counters && groups.counters.length) {
+      const h = groups.counters[2];
+      addLabel('labels','WINS',[{x:h.x,y:h.y-7},{x:h.x,y:h.y+7}],settings.fontSize);
+    }
+    groups.endpointOmitted = !startMarked || !finishMarked;
+    return groups;
+  }
+
+  const num = number => String(Number(number.toFixed(6)));
+  const escape = value => String(value).replace(/[<>&"']/g,c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
+  const pathData = (points,closed) => points.length ? 'M' + points.map(p => num(p.x)+' '+num(p.y)).join('L') + (closed ? 'Z' : '') : '';
+
+  function unique(group, seen) {
+    return group.filter(item => {
+      const coords = p => num(p.x)+','+num(p.y);
+      const forward = item.points?.map(coords);
+      let key;
+      if (forward) {
+        if (item.closed && forward.length > 1) {
+          const first = forward.reduce((best,value,i) => value < forward[best] ? i : best,0);
+          const sorted = forward.slice(first).concat(forward.slice(0,first));
+          const reverse = [sorted[0],...sorted.slice(1).reverse()];
+          key = [sorted.join(' '),reverse.join(' ')].sort()[0]+'Z';
+        } else key = [forward.join(' '),[...forward].reverse().join(' ')].sort()[0];
+      } else key = coords(item)+','+num(item.r);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  function checkExport(data) {
+    if (!data.validation.valid) throw new Error('Resolve validation errors before manufacturing export.');
+  }
+
+  function svg(settings,data,groups = layerGeometry(settings,data)) {
+    checkExport(data);
+    const {width,height} = data.model.box, units = settings.units, convert = JITS.project.toUnit;
+    const seen = new Set();
+    const contents = layers.map(([id,name,color]) => {
+      const entities = unique(groups[id],seen).map(item => item.points ?
+        '<path d="'+pathData(item.points,item.closed)+'"/>' :
+        '<circle cx="'+num(item.x)+'" cy="'+num(item.y)+'" r="'+num(item.r)+'"/>').join('\n      ');
+      return '  <g id="'+id+'" inkscape:groupmode="layer" inkscape:label="'+name+'" stroke="'+color+'">\n      '+entities+'\n  </g>';
+    });
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ' +
+      'width="'+num(convert(width,units))+units+'" height="'+num(convert(height,units))+units+'" ' +
+      'viewBox="0 0 '+num(width)+' '+num(height)+'" fill="none" stroke-width="0.08">\n' +
+      '  <title>'+escape(settings.name)+'</title>\n  <desc>Jack In The Shop Cribbage Board Generator '+JITS.project.VERSION+
+      '. Stock '+num(settings.thickness)+' mm. Suggested blind depth '+num(settings.depth)+' mm.</desc>\n'+
+      contents.join('\n')+'\n</svg>\n';
+  }
+
+  function dxf(settings,data,groups = layerGeometry(settings,data)) {
+    checkExport(data);
+    const lines = [];
+    const g = (code,value) => lines.push(String(code),String(value));
+    const u = settings.units === 'in' ? 25.4 : 1;
+    const xy = (point, x = 10, y = 20) => { g(x,num(point.x/u)); g(y,num((data.model.box.height-point.y)/u)); };
+    g(0,'SECTION'); g(2,'HEADER'); g(9,'$ACADVER'); g(1,'AC1015');
+    g(9,'$INSUNITS'); g(70,u === 1 ? 4 : 1);
+    g(9,'$MEASUREMENT'); g(70,u === 1 ? 1 : 0);
+    g(0,'ENDSEC'); g(0,'SECTION'); g(2,'TABLES'); g(0,'TABLE'); g(2,'LTYPE');
+    g(100,'AcDbSymbolTable'); g(70,1);
+    g(0,'LTYPE'); g(100,'AcDbSymbolTableRecord'); g(100,'AcDbLinetypeTableRecord');
+    g(2,'CONTINUOUS'); g(70,0); g(3,'Solid line'); g(72,65); g(73,0); g(40,0);
+    g(0,'ENDTAB'); g(0,'TABLE'); g(2,'LAYER'); g(100,'AcDbSymbolTable'); g(70,layers.length+1);
+    function layer(name,color) {
+      g(0,'LAYER'); g(100,'AcDbSymbolTableRecord'); g(100,'AcDbLayerTableRecord');
+      g(2,name); g(70,0); g(62,color); g(6,'CONTINUOUS');
+    }
+    layer('0',7);
+    layers.forEach(([,name,,color]) => layer(name.toUpperCase().replaceAll(' ','_'),color));
+    g(0,'ENDTAB'); g(0,'ENDSEC'); g(0,'SECTION'); g(2,'ENTITIES');
+    const seen = new Set();
+    for (const [id,label] of layers) {
+      const name = label.toUpperCase().replaceAll(' ','_');
+      for (const item of unique(groups[id],seen)) {
+        g(0,item.points ? 'LWPOLYLINE' : 'CIRCLE'); g(100,'AcDbEntity'); g(8,name);
+        if (item.points) {
+          g(100,'AcDbPolyline'); g(90,item.points.length); g(70,item.closed ? 1 : 0);
+          for (const p of item.points) xy(p);
+        } else {
+          g(100,'AcDbCircle'); xy(item); g(30,0); g(40,num(item.r/u));
+        }
+      }
+    }
+    g(0,'ENDSEC'); g(0,'EOF');
+    return lines.join('\r\n')+'\r\n';
+  }
+
+  return {layers, layerGeometry, pathData, svg, dxf};
+})();
+
+</script>
+  <script>
+JITS.raster = (() => {
+  const {bounds,area,crossing} = JITS.geometry;
+  const {pathData} = JITS.manufacture;
+  const limit = 900;
+  const directions = [1,0,-1,0];
+  const light = (data,i) => 0.2126*data[i] + 0.7152*data[i+1] + 0.0722*data[i+2];
+
+  function defaultMask({data,width,height}) {
+    let transparent = 0, border = 0, count = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y*width+x)*4;
+        if (data[i+3] < 24) transparent++;
+        if (!x || x === width-1 || !y || y === height-1) {
+          border += light(data,i);
+          count++;
+        }
+      }
+    }
+    if (transparent >= Math.max(1,width*height*0.005)) return 'alpha';
+    return border/count < 128 ? 'light' : 'dark';
+  }
+
+  function simplify(points,tolerance) {
+    function deviation(p,a,b) {
+      const x = b.x-a.x, y = b.y-a.y, squared = x*x+y*y;
+      const t = squared ? Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/squared)) : 0;
+      return (p.x-a.x-t*x)**2 + (p.y-a.y-t*y)**2;
+    }
+    let far = 1, distance = 0;
+    for (let i = 1; i < points.length; i++) {
+      const d = deviation(points[i],points[0],points[0]);
+      if (d > distance) { far = i; distance = d; }
+    }
+    const closed = [...points,points[0]];
+    const keep = new Set([0,far,points.length]);
+    const stack = [[0,far],[far,points.length]];
+    while (stack.length) {
+      const [start,end] = stack.pop();
+      let largest = tolerance*tolerance, split = 0;
+      for (let i = start+1; i < end; i++) {
+        const d = deviation(closed[i],closed[start],closed[end]);
+        if (d > largest) { largest = d; split = i; }
+      }
+      if (split) {
+        keep.add(split);
+        stack.push([start,split],[split,end]);
+      }
+    }
+    return points.filter((_,i) => keep.has(i));
+  }
+
+  function contourEdges(mask,width,height) {
+    const stride = width+1, edges = new Set();
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y*width+x, corner = y*stride+x;
+        if (!mask[i]) continue;
+        if (!y || !mask[i-width]) edges.add(corner*4);
+        if (x === width-1 || !mask[i+1]) edges.add((corner+1)*4+1);
+        if (y === height-1 || !mask[i+width]) edges.add((corner+stride+1)*4+2);
+        if (!x || !mask[i-1]) edges.add((corner+stride)*4+3);
+      }
+    }
+    const loops = [];
+    while (edges.size) {
+      const start = edges.values().next().value;
+      let edge = start;
+      const points = [];
+      do {
+        if (!edges.delete(edge)) throw new Error('The raster contour could not be closed.');
+        const vertex = Math.floor(edge/4), heading = edge%4;
+        points.push({x:vertex%stride,y:Math.floor(vertex/stride)});
+        const next = vertex+directions[heading]+(heading === 1 ? stride : heading === 3 ? -stride : 0);
+        // Turn right at touching diagonal pixels to keep the two islands separate.
+        const choices = [1,0,3,2].map(turn => next*4+(heading+turn)%4);
+        edge = choices.find(candidate => candidate === start || edges.has(candidate));
+        if (edge === undefined) throw new Error('The raster contour could not be closed.');
+      } while (edge !== start);
+      if (loops.length >= 12000) throw new Error('This image is too detailed for a silhouette. Try a cleaner image or a different threshold.');
+      loops.push(points);
+    }
+    return loops;
+  }
+
+  function fillEnclosed(mask,width,height) {
+    const outside = new Uint32Array(mask.length);
+    let tail = 0;
+    function visit(index) {
+      if (mask[index] !== 0) return;
+      mask[index] = 2;
+      outside[tail++] = index;
+    }
+    for (let x = 0; x < width; x++) {
+      visit(x);
+      visit((height-1)*width+x);
+    }
+    for (let y = 1; y < height-1; y++) {
+      visit(y*width);
+      visit(y*width+width-1);
+    }
+    for (let head = 0; head < tail; head++) {
+      const index = outside[head], x = index%width;
+      if (x > 0) visit(index-1);
+      if (x < width-1) visit(index+1);
+      if (index >= width) visit(index-width);
+      if (index < mask.length-width) visit(index+width);
+    }
+    let filled = 0;
+    for (let i = 0; i < mask.length; i++) {
+      if (mask[i] === 0) filled++;
+      mask[i] = Number(mask[i] !== 2);
+    }
+    return filled;
+  }
+
+  function trace(image, mode, threshold, tolerance, fill = false) {
+    const {width,height,data} = image;
+    const mask = new Uint8Array(width*height);
+    let foreground = 0;
+    for (let i = 0; i < mask.length; i++) {
+      const alpha = data[i*4+3];
+      if (mode === 'alpha') mask[i] = Number(alpha > threshold);
+      else {
+        const value = light(data,i*4);
+        mask[i] = Number(alpha > 20 && (mode === 'dark' ? value < threshold : value > threshold));
+      }
+      foreground += mask[i];
+    }
+    if (!foreground) throw new Error('No silhouette found. Try a different foreground or threshold.');
+    if (foreground === mask.length) throw new Error('The whole image is foreground. Change the threshold or foreground.');
+    const filled = fill ? fillEnclosed(mask,width,height) : 0;
+    const rings = [];
+    let dropped = 0, vertices = 0;
+    for (const loop of contourEdges(mask,width,height)) {
+      if (Math.abs(area(loop)) < Math.max(4,tolerance*tolerance)) { dropped++; continue; }
+      let ring = simplify(loop,tolerance);
+      if (ring.length < 3 || Math.sign(area(loop)) !== Math.sign(area(ring)) || crossing([ring])) {
+        ring = simplify(loop,Math.min(0.5,tolerance));
+      }
+      if (ring.length < 3) { dropped++; continue; }
+      if (crossing([ring])) {
+        throw new Error('A traced contour touches itself. Adjust the threshold or clean up the silhouette.');
+      }
+      vertices += ring.length;
+      if (rings.length >= 200 || vertices > 10000) {
+        throw new Error('The trace has too many contours or vertices. Increase smoothing or use a cleaner silhouette.');
+      }
+      rings.push(ring);
+    }
+    if (!rings.length) throw new Error('No usable outline remains. Reduce smoothing or change the threshold.');
+    return {
+      path:rings.map(ring => pathData(ring,true)).join(''),
+      box:bounds(rings.flat()),
+      count:rings.length,
+      dropped,
+      filled
+    };
+  }
+
+  async function read(file) {
+    if (file.size > 16*1024*1024) throw new Error('Choose a raster image smaller than 16 MB.');
+    const bitmap = await createImageBitmap(file);
+    try {
+      if (bitmap.width*bitmap.height > 40000000) throw new Error('Choose an image under 40 megapixels.');
+      const scale = Math.min(1,limit/Math.max(bitmap.width,bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1,Math.round(bitmap.width*scale));
+      canvas.height = Math.max(1,Math.round(bitmap.height*scale));
+      const context = canvas.getContext('2d',{willReadFrequently:true});
+      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      return context.getImageData(0,0,canvas.width,canvas.height);
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  function svg(image, result, stockSize) {
+    const scale = stockSize/Math.max(result.box.width,result.box.height);
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="'+image.width*scale+
+      'mm" height="'+image.height*scale+'mm" viewBox="0 0 '+image.width+' '+image.height+
+      '"><path id="Silhouette" fill-rule="evenodd" d="'+result.path+'"/></svg>';
+  }
+
+  return {defaultMask,trace,read,svg};
+})();
+
+</script>
+  <script>
+JITS.preview = (() => {
+  const path = JITS.manufacture.pathData;
+  const {bounds,mix,distance} = JITS.geometry;
+  const {toUnit,fromUnit} = JITS.project;
+  const n = value => Number(value.toFixed(4));
+  const defs = '<defs><linearGradient id="wood" x1="0" y1="0" x2=".81" y2="1">' +
+    '<stop stop-color="#e6b880"/><stop offset=".44" stop-color="#c99b65"/><stop offset="1" stop-color="#9e6d40"/></linearGradient>' +
+    '<pattern id="grain" width="53" height="32" patternUnits="userSpaceOnUse">' +
+    '<path d="M-4 2Q15 1 31 2T57 2M-4 6.3Q11 7.3 23 6.5T57 6.3M-4 10Q13 9 27 10T57 10M-4 11.4Q11 12.3 23 11.4T57 11.4M-4 15.7Q10 16.4 22 15.6T57 15.7M-4 20Q18 18.2 34 19.7T57 20M-4 23.9Q12 23 26 23.9T57 23.9M-4 25.2Q16 26.7 33 25.2T57 25.2M-4 29.5Q15 30.2 33 29.5T57 29.5" fill="none" stroke="#4e2a15" stroke-opacity=".16" stroke-width=".24"/>' +
+    '<path d="M-4 4Q19 3.4 36 4T57 4M-4 8Q23 9.2 42 8T57 8M-4 17.7Q21 16.8 33 17.7T57 17.7M-4 28Q13 27.2 25 28T57 28" fill="none" stroke="#ffe1b8" stroke-opacity=".24" stroke-width=".25"/></pattern>' +
+    '<filter id="board-shadow" x="-.15" y="-.3" width="1.35" height="1.7"><feDropShadow dx="0" dy="3.4" stdDeviation="4" flood-opacity=".65"/></filter>' +
+    '<marker id="guide-tip" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 6 3 0 6z" fill="#f6b679"/></marker></defs>';
+
+  function controller(svg, zoomLabel, hoverLabel, selectBoundary) {
+    const flags = {grid:true,rulers:true,dimensions:true};
+    const visible = new Set(JITS.manufacture.layers.map(([id]) => id));
+    let drawing = {}, mode = 'finished', zoom = 1, shift = {x:0,y:0}, frame, basePixel, drag, updatePending = false;
+    let scene = null, selection;
+
+    function sceneMarkup() {
+      const {data,settings,imported,groups} = drawing;
+      if (!settings) return '';
+      const {model,layout,validation} = data;
+      if (!model) {
+        const items = imported?.items || [];
+        return items.map(item => {
+          const selectable = item.closed && !item.invalid && item.points.length >= 3;
+          const attributes = selectable ? ' class="candidate" data-boundary="'+item.id+'"' : '';
+          return '<path d="'+path(item.points,item.closed)+'" fill="none" stroke="'+
+            (item.invalid ? '#ff675c' : item.closed ? '#eca782' : '#90bac3')+
+            '" stroke-width="1.5" vector-effect="non-scaling-stroke"'+attributes+'/>';
+        }).join('');
+      }
+      const finished = mode === 'finished';
+      const silhouette = path(model.outline,true)+model.cutouts.map(ring => path(ring,true)).join('');
+      const fills = finished && visible.has('outline') ?
+        '<path d="'+(visible.has('cutouts') ? silhouette : path(model.outline,true))+
+        '" fill="url(#wood)" fill-rule="evenodd" filter="url(#board-shadow)" stroke="#ebbe8a" stroke-width=".55"/>'+
+        '<path d="'+(visible.has('cutouts') ? silhouette : path(model.outline,true))+
+        '" fill="url(#grain)" fill-rule="evenodd"/>' : '';
+      const outlined = mode === 'validation' ? '#f1a182' : '#7b6250';
+      const holeIndexes = new Map(layout.holes.map((hole,index) => [hole,index]));
+      const entities = JITS.manufacture.layers.filter(([id]) => visible.has(id)).map(([id,label,color]) =>
+        groups[id].map(item => {
+          if (item.points) {
+            let paint = color;
+            let opacity = 1;
+            if (finished) {
+              paint = ['cutouts','outline'].includes(id) ? '#805633' : '#40291d';
+              opacity = id === 'separators' ? .36 : id === 'grouping' ? .56 : .89;
+            } else if (mode === 'validation' && ['outline','cutouts'].includes(id)) paint = outlined;
+            return '<path d="'+path(item.points,item.closed)+'" fill="none" stroke="'+paint+'" opacity="'+opacity+
+              '" stroke-width="'+(id === 'outline' || id === 'cutouts' ? 1.35 : id === 'separators' ? 0.75 : 1)+
+              '" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>';
+          }
+          const index = holeIndexes.get(item);
+          const error = validation.invalid.has(index);
+          const laneColor = item.lane < 0 ? '#e4a44e' : settings.colors[item.lane];
+          const stroke = error ? '#ff7c66' : finished ? laneColor : mode === 'machine' ? color : laneColor;
+          const fill = error ? '#792622' : finished ? '#27221f' : '#1d2124';
+          const title = id === 'scoring' ? 'Track '+(item.lane+1)+' · score '+item.score :
+            id === 'starting' ? 'Track '+(item.lane+1)+' · start '+(item.score+2) :
+            id === 'counters' ? 'Track '+(item.lane+1)+' · wins '+item.score :
+            item.lane < 0 ? 'Shared finish · 121' : 'Track '+(item.lane+1)+' · finish 121';
+          return '<circle data-hole="'+index+'" data-description="'+title+'" cx="'+n(item.x)+'" cy="'+n(item.y)+'" r="'+n(item.r)+
+            '" stroke="'+stroke+'" stroke-width="'+(error ? 2.1 : finished ? 1.4 : 1.1)+'" vector-effect="non-scaling-stroke" fill="'+fill+'"><title>'+title+'</title></circle>';
+        }).join('')).join('');
+      let guides = '';
+      if (mode === 'route' && layout.stations.length) {
+        guides += layout.routes.map((points,lane) => '<path d="'+path(points,false)+'" fill="none" stroke="'+settings.colors[lane]+
+          '" stroke-dasharray="3 2.5" stroke-width="1.15" opacity=".85" vector-effect="non-scaling-stroke"/>').join('');
+        for (const station of layout.stations.filter(item => item.score > 0 && item.score <= 120 && item.score%15 === 0)) {
+          const next = layout.stations[station.score+2].points[0], here = station.points[0];
+          const a = mix(here,next,.18), b = mix(here,next,.85);
+          guides += '<path d="'+path([a,b],false)+'" fill="none" stroke="#f6b679" stroke-width=".65" marker-end="url(#guide-tip)"/>';
+        }
+      }
+      if (mode === 'validation' && layout.stations.length && visible.has('scoring')) {
+        guides += Array.from(validation.invalid).map(i => {
+          const h = layout.holes[i];
+          return '<circle cx="'+n(h.x)+'" cy="'+n(h.y)+'" r="'+n(h.r+1.7)+'" fill="none" stroke="#fb7868" stroke-width="1" vector-effect="non-scaling-stroke"/>';
+        }).join('');
+      }
+      if (mode === 'validation' && !layout.stations.length) {
+        guides += layout.lanes.map(lane => '<path d="'+path(lane,!layout.open)+'" fill="none" stroke="#f1a182" stroke-dasharray="3 2" stroke-width="1" vector-effect="non-scaling-stroke"/>').join('');
+      }
+      return fills+guides+entities;
+    }
+
+    function drawingBox() {
+      const points = drawing.imported?.items.flatMap(item => item.points);
+      if (drawing.data?.model) return drawing.data.model.box;
+      if (points?.length) return bounds(points);
+      return {x:0,y:0,width:drawing.settings?.width || 320,height:drawing.settings?.height || 160};
+    }
+
+    function dimensions(box, scale) {
+      if (!flags.dimensions || !drawing.data?.model) return '';
+      const color = '#b5b2ab', y = box.y + box.height + 22 * scale, x = box.x - 24 * scale;
+      const a = box.x, b = box.x + box.width, c = box.y, d = box.y + box.height;
+      const p = 4 * scale, s = 11 * scale, cy = (c+d)/2;
+      const format = value => Number(toUnit(value,drawing.settings.units).toFixed(drawing.settings.units === 'in' ? 3 : 2)) + ' ' + drawing.settings.units;
+      return '<g fill="none" stroke="'+color+'" stroke-width="'+n(scale*.85)+'" opacity=".78">' +
+        '<path d="M'+a+' '+n(y-p*2)+'V'+n(y+p*2)+'M'+b+' '+n(y-p*2)+'V'+n(y+p*2)+'M'+a+' '+n(y)+'H'+b+
+        'M'+n(x-p*2)+' '+c+'H'+n(x+p*2)+'M'+n(x-p*2)+' '+d+'H'+n(x+p*2)+'M'+n(x)+' '+c+'V'+d+'"/></g>'+
+        '<g fill="'+color+'" stroke="#212326" stroke-width="'+n(scale*4)+'" paint-order="stroke" text-anchor="middle" font-family="Consolas, monospace" font-size="'+n(s)+'">'+
+        '<text x="'+n((a+b)/2)+'" y="'+n(y+3*scale)+'">'+format(box.width)+'</text>'+
+        '<text x="'+n(x)+'" y="'+n(cy)+'" transform="rotate(-90 '+n(x)+' '+n(cy)+')">'+format(box.height)+'</text></g>';
+    }
+
+    function coordinateGrid(view, scale) {
+      const {x,y,width,height} = view, unit = drawing.settings?.units || 'mm';
+      const desired = 22 * scale / fromUnit(1,unit);
+      const power = 10**Math.floor(Math.log10(desired));
+      const interval = [1,2,5,10].find(k => k*power >= desired) * power;
+      const tickStep = fromUnit(interval,unit);
+      let result = '';
+      if (flags.grid) {
+        result += '<defs><pattern id="minor-grid" width="'+tickStep+'" height="'+tickStep+'" patternUnits="userSpaceOnUse">'+
+          '<path d="M'+tickStep+' 0H0V'+tickStep+'" fill="none" stroke="#383b3d" stroke-width="'+n(scale*.65)+'" opacity=".68"/></pattern>'+
+          '<pattern id="major-grid" width="'+tickStep*5+'" height="'+tickStep*5+'" patternUnits="userSpaceOnUse">'+
+          '<path d="M'+tickStep*5+' 0H0V'+tickStep*5+'" fill="none" stroke="#484b4c" stroke-width="'+n(scale*.8)+'" opacity=".65"/></pattern></defs>';
+        result += '<rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="url(#minor-grid)"/>'+
+          '<rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="url(#major-grid)"/>';
+      }
+      if (!flags.rulers) return result;
+      const band = 18*scale, firstX = Math.ceil((x+band)/tickStep), firstY = Math.ceil((y+band)/tickStep);
+      let ticks = '', labels = '';
+      for (let i = firstX; i*tickStep < x+width; i++) {
+        const px = n(i*tickStep), major = i%5 === 0;
+        ticks += 'M'+px+' '+n(y+band)+'v'+n(-scale*(major ? 7 : 4));
+        if (major) labels += '<text x="'+n(px+3*scale)+'" y="'+n(y+10*scale)+'">'+n(i*interval)+'</text>';
+      }
+      for (let i = firstY; i*tickStep < y+height; i++) {
+        const py = n(i*tickStep), major = i%5 === 0;
+        ticks += 'M'+n(x+band)+' '+py+'h'+n(-scale*(major ? 7 : 4));
+        if (major) labels += '<text x="'+n(x+9*scale)+'" y="'+n(py+3*scale)+'" text-anchor="end" transform="rotate(-90 '+n(x+9*scale)+' '+n(py+3*scale)+')">'+n(i*interval)+'</text>';
+      }
+      return result+'<path d="M'+x+' '+n(y+height)+'V'+y+'H'+n(x+width)+'V'+n(y+band)+'H'+n(x+band)+'V'+
+        n(y+height)+'Z" fill="#232628" opacity=".94"/><path d="'+ticks+'" fill="none" stroke="#858889" stroke-width="'+n(scale*.7)+
+        '"/><g fill="#aaa8a1" font-family="Consolas, monospace" font-size="'+n(8*scale)+'">'+labels+'</g>';
+    }
+
+    function areaGuide() {
+      const area = selection?.draft || drawing.data?.layout.region;
+      if (!area) return '';
+      const color = selection?.draft ? '#8bd8e9' : '#77c5d9';
+      return '<rect data-track-area x="'+n(area.x)+'" y="'+n(area.y)+'" width="'+n(area.width)+
+        '" height="'+n(area.height)+'" fill="'+(selection?.draft ? '#57b6d024' : 'none')+
+        '" stroke="'+color+'" stroke-width="1.4" stroke-dasharray="7 4" vector-effect="non-scaling-stroke" pointer-events="none"/>';
+    }
+
+    function render() {
+      updatePending = false;
+      const box = drawingBox(), pixels = svg.getBoundingClientRect();
+      if (!pixels.width || !pixels.height) return;
+      basePixel = Math.max(Math.max(box.width,1)/(pixels.width*.77), Math.max(box.height,1)/(pixels.height*.65));
+      const scale = basePixel / zoom;
+      const width = pixels.width * scale, height = pixels.height * scale;
+      frame = {x:box.x+(box.width-width)/2+shift.x,y:box.y+(box.height-height)/2+shift.y,width,height};
+      svg.setAttribute('viewBox',[frame.x,frame.y,width,height].join(' '));
+      if (!scene) scene = sceneMarkup() || ' ';
+      svg.innerHTML = defs+coordinateGrid(frame,scale)+scene+areaGuide()+dimensions(box,scale);
+      zoomLabel.value = Math.round(zoom*100)+'%';
+    }
+
+    function queue() {
+      if (!updatePending) {
+        updatePending = true;
+        requestAnimationFrame(render);
+      }
+    }
+
+    function zoomBy(factor,event) {
+      const old = zoom;
+      zoom = Math.max(0.15,Math.min(12,zoom*factor));
+      if (event && frame && basePixel) {
+        const rect = svg.getBoundingClientRect();
+        const x = event.clientX-rect.left-rect.width/2, y = event.clientY-rect.top-rect.height/2;
+        shift.x += x*basePixel*(1/old-1/zoom);
+        shift.y += y*basePixel*(1/old-1/zoom);
+      }
+      queue();
+    }
+
+    svg.addEventListener('wheel',event => {
+      event.preventDefault();
+      zoomBy(Math.exp(-Math.max(-160,Math.min(160,event.deltaY))*.002),event);
+    },{passive:false});
+    function selectionPoint(event) {
+      const box = drawing.data.model.box;
+      const p = new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      return {x:Math.max(box.x,Math.min(box.right,p.x)),y:Math.max(box.y,Math.min(box.bottom,p.y))};
+    }
+
+    function selectionBox(event) {
+      return bounds([selection.start,selectionPoint(event)]);
+    }
+
+    function endSelection(area,reason) {
+      if (!selection) return false;
+      const callback = selection.done;
+      selection = null;
+      svg.classList.remove('selecting-area');
+      queue();
+      callback(area,reason);
+      return true;
+    }
+
+    svg.addEventListener('pointerdown',event => {
+      if (event.button !== 0) return;
+      if (selection) {
+        selection.start = selectionPoint(event);
+        selection.draft = selectionBox(event);
+        svg.setPointerCapture(event.pointerId);
+        queue();
+        return;
+      }
+      drag = {x:event.clientX,y:event.clientY,shift:{...shift},boundary:event.target.dataset?.boundary};
+      svg.setPointerCapture(event.pointerId);
+      svg.classList.add('dragging');
+    });
+    svg.addEventListener('pointermove',event => {
+      if (selection?.start) {
+        selection.draft = selectionBox(event);
+        queue();
+      } else if (drag) {
+        shift = {x:drag.shift.x-(event.clientX-drag.x)*basePixel/zoom,
+          y:drag.shift.y-(event.clientY-drag.y)*basePixel/zoom};
+        queue();
+      } else {
+        const label = event.target.dataset?.description || '';
+        if (hoverLabel.value !== label) hoverLabel.value = label;
+      }
+    });
+    const stop = () => { drag = null; svg.classList.remove('dragging'); };
+    svg.addEventListener('pointerup',event => {
+      if (selection?.start) {
+        const area = selectionBox(event);
+        const box = drawing.data.model.box;
+        if (area.width+1e-7 < box.width/100 || area.height+1e-7 < box.height/100) {
+          endSelection(null,'small');
+        } else endSelection(area);
+        return;
+      }
+      const clicked = drag?.boundary && Math.hypot(event.clientX-drag.x,event.clientY-drag.y) < 4;
+      const boundary = drag?.boundary;
+      stop();
+      if (clicked) selectBoundary(boundary);
+    });
+    svg.addEventListener('lostpointercapture',() => {
+      stop();
+      if (selection?.start) endSelection(null);
+    });
+    svg.addEventListener('pointerleave',() => { hoverLabel.value = ''; });
+    new ResizeObserver(queue).observe(svg);
+
+    return {
+      draw(next, reset = false) { drawing = next; scene = null; if (reset) this.fit(); else queue(); },
+      mode(next) { mode = next; scene = null; queue(); },
+      toggle(item) { flags[item] = !flags[item]; queue(); return flags[item]; },
+      layer(id,show) { if (show) visible.add(id); else visible.delete(id); scene = null; queue(); },
+      selectArea(done) { selection = {done}; svg.classList.add('selecting-area'); },
+      cancelArea() { return endSelection(null); },
+      fit() { zoom = 1; shift = {x:0,y:0}; queue(); },
+      zoomBy
+    };
+  }
+
+  return {controller};
+})();
+
+</script>
+  <script>
+(() => {
+  const project = JITS.project, importer = JITS.svgImport, manufacture = JITS.manufacture;
+  const raster = JITS.raster;
+  const rasterName = /\.(png|jpe?g|webp|bmp)$/i;
+  const patternHints = {
+    corners:'Centers a group of five on each recognized corner.',
+    even:'Spreads spare length evenly along the perimeter.',
+    groups:'Keeps holes close within each group and widens the gaps between groups.'
+  };
+  const areaFields = ['areaX','areaY','areaWidth','areaHeight'];
+  const $ = id => document.getElementById(id);
+  const form = $('settings-form');
+  const preview = JITS.preview.controller($('view'),$('zoom-value'),$('hole-info'),id => {
+    $('boundaries').value = id;
+    $('boundaries').dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  const shapes = [
+    ['rounded','Rounded rectangle','<rect x="3" y="5" width="22" height="14" rx="5"/>'],
+    ['rectangle','Rectangle','<rect x="3" y="5" width="22" height="14"/>'],
+    ['circle','Circle','<circle cx="14" cy="12" r="8"/>'],
+    ['oval','Oval','<ellipse cx="14" cy="12" rx="11" ry="7"/>'],
+    ['hexagon','Hexagon','<path d="m8 5 12 0 5 7-5 7H8l-5-7z"/>']
+  ];
+  const icon = name => '<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>';
+  const unit = () => settings.units;
+  const ordinary = (value, decimals = 3) => String(Number(value.toFixed(decimals)));
+  const display = (number, decimals = unit() === 'in' ? 4 : 2) => Number.isFinite(number) ?
+    ordinary(project.toUnit(number, unit()),decimals)+' '+unit() : '—';
+  let settings = project.fresh(), result, groups, imported, sourceCache, timer;
+  let history = [settings], cursor = 0;
+
+  function element(tag,text,className) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function notify(message) {
+    const node = $('notice');
+    node.textContent = message;
+    node.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { node.hidden = true; },6000);
+  }
+
+  function dialog(title,children) {
+    $('dialog-title').textContent = title;
+    $('dialog-content').replaceChildren(...children);
+    if (!$('dialog').open) $('dialog').showModal();
+  }
+
+  function commit(next, reset = false) {
+    if (JSON.stringify(next) !== JSON.stringify(settings)) {
+      history = history.slice(0,cursor+1);
+      history.push(next);
+      if (history.length > 36) history.shift();
+      cursor = history.length-1;
+      settings = next;
+    }
+    update(reset);
+  }
+
+  function jump(delta) {
+    if (!history[cursor+delta]) return;
+    cursor += delta;
+    settings = history[cursor];
+    update(true);
+  }
+
+  function parseImport(s) {
+    if (!sourceCache || sourceCache.text !== s.source) {
+      sourceCache = {text:s.source,data:importer.parse(s.source,0.04)};
+    }
+    const key = [s.boundary,s.width,s.height,s.tolerance].join('/');
+    if (sourceCache.key !== key) {
+      sourceCache.refined = importer.forSettings(sourceCache.data,s).data;
+      sourceCache.key = key;
+    }
+    return sourceCache.refined;
+  }
+
+  function generate(s) {
+    let data, model;
+    if (s.shape === 'import') {
+      try {
+        data = parseImport(s);
+        model = importer.assign(data,s.boundary,s.cutouts);
+      } catch (error) {
+        model = {warnings:[error.message]};
+      }
+    }
+    return {data,output:JITS.validation.generate(s,model)};
+  }
+
+  function paintForm() {
+    const {shape,boundary,sourceName,cutouts} = settings;
+    for (const field of form.elements) {
+      if (!field.name || field.name === 'boundary') continue;
+      const key = field.name, value = settings[key];
+      if (field.type === 'checkbox') field.checked = value;
+      else if (project.physical.has(key)) {
+        const converted = project.toUnit(value,unit());
+        field.value = ordinary(converted,unit() === 'in' ? 6 : 4);
+        const [min,max] = project.ranges[key];
+        field.min = project.toUnit(min,unit())-1e-7;
+        field.max = project.toUnit(max,unit())+1e-7;
+      } else field.value = areaFields.includes(key) ? ordinary(value,4) : value;
+    }
+    form.elements.height.disabled = shape === 'circle';
+    form.elements.aspect.disabled = shape === 'circle';
+    $('radius-field').hidden = shape !== 'rounded';
+    document.querySelectorAll('[data-unit]').forEach(node => { node.textContent = unit(); });
+    $('start-value').value = ordinary(settings.start,1)+'%';
+    const closed = JITS.rules.closedLayout(settings.layout);
+    $('start-control').hidden = !closed;
+    form.elements.clockwise.options[0].text = closed ? 'Clockwise' : 'Forward';
+    form.elements.clockwise.options[1].text = closed ? 'Counterclockwise' : 'Reverse';
+    const area = settings.layout === 'area', custom = settings.areaMode === 'custom';
+    $('area-settings').hidden = !area;
+    $('area-values').hidden = !custom;
+    $('draw-area').disabled = !result.model;
+    $('area-hint').textContent = custom ? 'Percentages are measured from the top left of the board preview.' :
+      'Fits a back-and-forth track in the center. Draw an area to place it elsewhere.';
+    form.elements.areaX.max = 100-settings.areaWidth;
+    form.elements.areaY.max = 100-settings.areaHeight;
+    form.elements.areaWidth.max = 100-settings.areaX;
+    form.elements.areaHeight.max = 100-settings.areaY;
+    $('pattern-hint').textContent = settings.layout !== 'perimeter' && settings.pattern === 'corners' ?
+      'Matching corners applies to Perimeter. This layout uses even spacing.' :
+      patternHints[settings.pattern];
+    document.querySelectorAll('[data-shape]').forEach(btn => btn.setAttribute('aria-pressed',btn.dataset.shape === shape));
+    $('import-settings').hidden = shape !== 'import';
+    $('track-colors').querySelectorAll('input').forEach((input,i) => {
+      input.value = settings.colors[i]; input.hidden = i >= settings.tracks;
+    });
+    if (shape !== 'import') return;
+    $('source-name').textContent = sourceName;
+    $('source-help').textContent = rasterName.test(sourceName) ?
+      'The project keeps the traced SVG. Import the image again to adjust its trace.' :
+      'Other contours become engraving. The project keeps the original SVG.';
+    const all = imported?.candidates || [];
+    const prompt = new Option(all.length ? 'Select a contour…' : 'No closed contours', '');
+    $('boundaries').replaceChildren(prompt,...all.map(item => new Option(item.label+(item.invalid ? ' (invalid)' : ''),item.id)));
+    $('boundaries').value = boundary;
+    const selected = all.find(item => item.id === boundary);
+    $('cutout-settings').hidden = !selected || selected.invalid || all.length < 2;
+    $('cutouts').replaceChildren(...all.filter(item => item.id !== boundary && !item.invalid &&
+      selected && JITS.geometry.contains(item.points[0],selected.points)).map(item => {
+      const node = element('label',null,'check'), input = element('input');
+      input.type = 'checkbox'; input.dataset.cutout = item.id; input.checked = cutouts.includes(item.id);
+      node.append(input,document.createTextNode(item.label));
+      return node;
+    }));
+  }
+
+  function paintInspector() {
+    const {layout,validation,model} = result;
+    const total = layout.holes.length, {valid,counts} = validation;
+    const badge = $('validation-badge');
+    badge.classList.toggle('bad',!valid);
+    badge.innerHTML = icon(valid ? 'check' : 'help')+(valid ? 'Layout valid' : 'Layout needs attention');
+    const rows = [
+      ['Scoring holes',counts.scoring],['Starting holes',counts.starting],
+      ['Finishing holes',counts.finishing],['Game counter holes',counts.counters],['Total holes',total],
+      ['Min. material web',display(validation.minWeb)],['Min. edge clearance',display(validation.minEdge)],
+      ['Available path',display(layout.available || NaN)],['Required path',display(layout.required)]
+    ];
+    $('measurements').replaceChildren(...rows.flatMap(([label,value]) =>
+      [element('dt',label,label === 'Total holes' ? 'total' : ''),element('dd',String(value),label === 'Total holes' ? 'total' : '')]));
+    const warnings = [...validation.warnings];
+    if (groups.endpointOmitted) warnings.push('A start or finish label did not fit. Verify those positions in the scoring view.');
+    $('diagnostics').replaceChildren(...validation.errors.map(message => element('li',message,'error')),
+      ...warnings.map(message => element('li',message)));
+    $('layers').querySelectorAll('input').forEach(input => {
+      const group = groups[input.dataset.layer];
+      input.disabled = !group.length;
+      input.closest('label').classList.toggle('empty',!group.length);
+    });
+    $('status-valid').classList.toggle('bad',!valid);
+    $('status-valid').textContent = valid ? '● Validated' : '● Export blocked';
+    const box = model?.box || settings;
+    $('status-size').textContent = ordinary(project.toUnit(box.width,unit()),3)+' × '+display(box.height);
+    $('status-tracks').textContent = settings.tracks+' tracks';
+    $('status-holes').textContent = total+' holes';
+    $('coordinate-units').textContent = 'Top view · '+unit();
+    $('drawing-name').textContent = settings.name;
+    $('undo').disabled = cursor === 0;
+    $('redo').disabled = cursor === history.length-1;
+    $('export-svg').disabled = $('export-dxf').disabled = !valid;
+    const note = $('preview-note');
+    note.hidden = !!model || settings.shape !== 'import';
+    note.textContent = settings.boundary ? 'This contour cannot be used as the board outline.' :
+      'Choose the outside boundary from the list or click its contour.';
+    $('legend').replaceChildren(...Array.from({length:settings.tracks},(_,i) => {
+      const label = element('span'), swatch = element('i',null,'swatch');
+      swatch.style.setProperty('--swatch',settings.colors[i]);
+      label.append(swatch,document.createTextNode('Track '+(i+1)));
+      return label;
+    }));
+  }
+
+  function update(reset = false) {
+    preview.cancelArea();
+    const next = generate(settings);
+    result = next.output;
+    imported = next.data;
+    groups = manufacture.layerGeometry(settings,result);
+    paintForm();
+    paintInspector();
+    preview.draw({settings,data:result,imported,groups},reset);
+  }
+
+  function dimensionsFor(item) {
+    const box = JITS.geometry.bounds(item.points);
+    const factor = Math.max(1,1/Math.min(box.width,box.height));
+    const width = box.width*factor, height = box.height*factor;
+    if (!Number.isFinite(width+height) || width > 20000 || height > 20000) {
+      throw new Error('The contour has unsupported dimensions.');
+    }
+    return {width,height};
+  }
+
+  function importShape(source,name,traced = false) {
+    const data = importer.parse(source,0.04);
+    const choices = traced ? data.outer : data.candidates;
+    const choice = choices.length === 1 ? choices[0] : null;
+    const next = {...settings,shape:'import',source,sourceName:name.slice(0,240),
+      boundary:choice?.id || '',cutouts:choice ? importer.suggestedCutouts(data,choice.id) : [],
+      name:name.replace(/\.[^.]+$/,'').slice(0,240) || 'Imported board',rotation:0,mirrorX:false,mirrorY:false};
+    if (choice && !choice.invalid) Object.assign(next,dimensionsFor(choice));
+    sourceCache = {text:source,data};
+    commit(next,true);
+    $('import-settings').closest('details').open = true;
+    notify(choice && !choice.invalid ? (traced ? 'Silhouette imported. Check the board dimensions and validation.' : 'SVG imported.') :
+      'Inspect the contours and choose the board outline.');
+  }
+
+  function traceImage(image,name) {
+    const options = element('div',null,'fields trace-controls');
+    const foreground = element('label','Foreground'), mode = element('select');
+    mode.append(new Option('Opaque shape','alpha'),new Option('Dark shape','dark'),new Option('Light shape','light'));
+    mode.value = raster.defaultMask(image);
+    foreground.append(mode);
+    const smoothing = element('label','Smoothing (px)'), tolerance = element('input');
+    tolerance.type = 'number'; tolerance.min = '0.5'; tolerance.max = '24'; tolerance.step = '0.5';
+    tolerance.value = Math.min(5,Math.max(1,Math.round(Math.max(image.width,image.height)/160)));
+    smoothing.append(tolerance);
+    options.append(foreground,smoothing);
+    const cutoff = element('label'), threshold = element('input'), thresholdLabel = element('span');
+    threshold.type = 'range'; threshold.min = '1'; threshold.max = '254'; threshold.value = '128';
+    cutoff.append(thresholdLabel,threshold);
+    const fillLabel = element('label',null,'check'), fill = element('input');
+    fill.type = 'checkbox';
+    fillLabel.append(fill,document.createTextNode('Fill enclosed areas'));
+    const viewport = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    viewport.setAttribute('class','trace-preview');
+    viewport.setAttribute('role','img');
+    viewport.setAttribute('aria-label','Traced silhouette preview');
+    const contour = document.createElementNS(viewport.namespaceURI,'path');
+    contour.setAttribute('fill','#ec8b60');
+    contour.setAttribute('fill-rule','evenodd');
+    viewport.append(contour);
+    const message = element('p');
+    message.setAttribute('aria-live','polite');
+    const apply = element('button','Use outline','primary');
+    let result, pending = false;
+    function render() {
+      pending = false;
+      thresholdLabel.textContent = 'Threshold · '+threshold.value;
+      try {
+        if (!tolerance.checkValidity() || !tolerance.value) throw new Error('Enter smoothing from 0.5 to 24 px.');
+        result = raster.trace(image,mode.value,threshold.valueAsNumber,tolerance.valueAsNumber,fill.checked);
+        const {x,y,width,height} = result.box;
+        const padding = Math.max(3,Math.max(width,height)*0.04);
+        viewport.setAttribute('viewBox',[x-padding,y-padding,width+2*padding,height+2*padding].join(' '));
+        contour.setAttribute('d',result.path);
+        const summary = [result.count+' '+(result.count === 1 ? 'contour' : 'contours')];
+        if (fill.checked) summary.push(result.filled ? 'Enclosed areas filled' : 'No enclosed areas found. Check the outline for gaps.');
+        if (result.dropped) summary.push(result.dropped+' tiny regions omitted');
+        message.textContent = summary.join(' · ');
+        apply.disabled = false;
+      } catch (error) {
+        result = null;
+        contour.removeAttribute('d');
+        message.textContent = error.message;
+        apply.disabled = true;
+      }
+    }
+    function queueTrace() {
+      if (pending) return;
+      pending = true;
+      apply.disabled = true;
+      requestAnimationFrame(render);
+    }
+    options.addEventListener('input',queueTrace);
+    threshold.addEventListener('input',queueTrace);
+    fill.addEventListener('change',queueTrace);
+    apply.addEventListener('click',() => {
+      if (!result || pending) return;
+      try {
+        const size = Math.max(settings.width,settings.height);
+        importShape(raster.svg(image,result,size),name,true);
+        $('dialog').close();
+      } catch (error) { message.textContent = error.message; }
+    });
+    dialog('Trace raster silhouette',[
+      element('p','Use opacity for an image with transparency, or choose a dark or light silhouette on a solid background.'),
+      options,cutoff,fillLabel,viewport,message,apply
+    ]);
+    render();
+  }
+
+  async function importFile(file) {
+    if (!file) return;
+    try {
+      if (rasterName.test(file.name)) {
+        traceImage(await raster.read(file),file.name);
+      } else if (/\.svg$/i.test(file.name) || file.type === 'image/svg+xml') {
+        if (file.size > 2000000) throw new Error('Choose an SVG smaller than 2 MB.');
+        importShape(await file.text(),file.name);
+      } else {
+        throw new Error('Choose an SVG, PNG, JPG, WebP or BMP file.');
+      }
+    } catch (error) {
+      notify(error.name === 'InvalidStateError' ? 'The image could not be decoded. Check the file or try a PNG.' : error.message);
+    }
+  }
+
+  function changeField(field) {
+    const key = field.name, next = {...settings};
+    if (key === 'boundary') {
+      next.boundary = field.value;
+      next.cutouts = importer.suggestedCutouts(imported,next.boundary);
+      const item = imported?.candidates.find(item => item.id === next.boundary);
+      if (item && !item.invalid) Object.assign(next,dimensionsFor(item));
+    } else {
+      let value;
+      if (field.type === 'checkbox') value = field.checked;
+      else if (key === 'clockwise' || key === 'shared') value = field.value === 'true';
+      else if (Object.hasOwn(project.ranges,key)) {
+        value = field.valueAsNumber;
+        if (field.tagName === 'SELECT') value = Number(field.value);
+        if (project.physical.has(key)) value = project.fromUnit(value,unit());
+        const [min,max] = project.ranges[key];
+        if (!Number.isFinite(value) || value < min-.00002 || value > max+.00002 ||
+          (key === 'interval' && !Number.isInteger(value))) throw new Error('Enter a supported value for '+field.closest('label').textContent.trim()+'.');
+        value = Math.max(min,Math.min(max,value));
+      } else value = field.value;
+      next[key] = value;
+      if (key === 'width' || key === 'height') {
+        const other = key === 'width' ? 'height' : 'width';
+        if (next.shape === 'circle') next[other] = value;
+        else if (next.aspect) next[other] = settings[other] * value/settings[key];
+      }
+    }
+    project.checkSettings(next);
+    commit(next,key === 'boundary');
+  }
+
+  function drawArea() {
+    const button = $('draw-area');
+    if (button.getAttribute('aria-pressed') === 'true') {
+      preview.cancelArea();
+      return;
+    }
+    const caption = button.querySelector('span');
+    button.setAttribute('aria-pressed','true');
+    caption.textContent = 'Cancel drawing';
+    notify('Drag a rectangle on the board preview to place the tracks.');
+    preview.selectArea((area,reason) => {
+      button.setAttribute('aria-pressed','false');
+      caption.textContent = 'Draw area';
+      if (!area) {
+        if (reason === 'small') notify('Draw a larger rectangle to select a track area.');
+        return;
+      }
+      const box = result.model.box;
+      const percent = (value,total) => Number((100*value/total).toFixed(4));
+      const areaX = Math.min(99,percent(area.x-box.x,box.width));
+      const areaY = Math.min(99,percent(area.y-box.y,box.height));
+      const areaWidth = Math.max(1,percent(area.right-box.x,box.width)-areaX);
+      const areaHeight = Math.max(1,percent(area.bottom-box.y,box.height)-areaY);
+      commit({...settings,areaMode:'custom',areaX,areaY,areaWidth,areaHeight});
+    });
+  }
+
+  function exportFile(text,filename,mime) {
+    const url = URL.createObjectURL(new Blob([text],{type:mime}));
+    const anchor = element('a');
+    anchor.href = url; anchor.download = filename;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url),3000);
+  }
+
+  function filename(extension) {
+    return (settings.name.replace(/[^\w -]+/g,'_').trim().slice(0,100) || 'cribbage-board')+'.'+extension;
+  }
+
+  function saveProject() {
+    try {
+      exportFile(project.save(settings),filename('jitscrib'),'application/json');
+      notify('Editable project downloaded.');
+    } catch (error) { notify(error.message); }
+  }
+
+  function saveAs() {
+    const label = element('label','Project name');
+    const input = element('input');
+    input.type = 'text'; input.value = settings.name; input.maxLength = 100;
+    label.append(input);
+    const save = element('button','Save project','primary');
+    const confirm = () => {
+      commit({...settings,name:input.value.trim() || 'Untitled board'});
+      $('dialog').close();
+      saveProject();
+    };
+    save.addEventListener('click',confirm);
+    input.addEventListener('keydown',event => { if (event.key === 'Enter') confirm(); });
+    dialog('Save project as',[label,save]);
+    input.select();
+  }
+
+  function openHelp() {
+    const rules = element('a','American Cribbage Congress rules');
+    rules.href = 'https://www.cribbage.org/NewSite/rules/default.asp';
+    rules.target = '_blank'; rules.rel = 'noopener';
+    dialog('Cribbage board help',[
+      element('p','Choose a built-in shape, import an SVG, or trace a raster silhouette. For multiple outlines, select the outside boundary and assign any internal cutouts.'),
+      element('p','Each lane has two starting holes, 24 groups of five scores, and a path to point 121. DS marks the gap after 60 and S marks the gap after 90.'),
+      element('p','Choose a track route under Scoring layout. Area packs the track into the center or a rectangle you draw. Scoring pattern controls the spacing.'),
+      element('p','The hole center pitch includes the diameter. Minimum material web and edge clearance apply to the hole walls. Auto Fit offers tested proposals for you to apply.'),
+      element('p','Preview layers affect the screen only. Manufacturing exports include all enabled geometry. Set blind drilling depth in your CAM software.'),
+      rules
+    ]);
+  }
+
+  function proposals() {
+    const initial = settings;
+    const options = [];
+    const seen = new Set();
+    function offer(next) {
+      const changed = Object.keys(next).filter(key => next[key] !== initial[key]);
+      if (!changed.length) return false;
+      const signature = changed.map(key => key+next[key]).join('/');
+      if (seen.has(signature)) return false;
+      seen.add(signature);
+      if (!generate(next).output.validation.valid) return false;
+      options.push({next,changed});
+      return true;
+    }
+    if (!result.model || result.validation.valid) return options;
+    const safety = {...initial};
+    if (safety.depth >= safety.thickness) safety.depth = safety.thickness * 0.5;
+    safety.pitch = Math.max(safety.pitch,safety.diameter+safety.web+.02);
+    safety.lanePitch = Math.max(safety.lanePitch,safety.diameter+safety.web+.02);
+    offer(safety);
+    if (initial.layout === 'area' && initial.areaMode === 'custom') {
+      for (const grow of [1.25,1.5,2]) {
+        const areaWidth = Math.min(100,initial.areaWidth*grow);
+        const areaHeight = Math.min(100,initial.areaHeight*grow);
+        const areaX = Math.max(0,Math.min(100-areaWidth,initial.areaX-(areaWidth-initial.areaWidth)/2));
+        const areaY = Math.max(0,Math.min(100-areaHeight,initial.areaY-(areaHeight-initial.areaHeight)/2));
+        if (offer({...safety,areaX,areaY,areaWidth,areaHeight})) break;
+      }
+    }
+    const ratio = result.layout.required / (result.layout.available || (initial.width+initial.height)*2);
+    const begin = Math.max(1.035,Number.isFinite(ratio) ? ratio*.94 : 1.15);
+    for (const extra of [1,1.07,1.19,1.36,1.62,2.05,2.8]) {
+      const factor = begin*extra;
+      const width = Math.ceil(safety.width*factor);
+      const height = safety.shape === 'circle' ? width : safety.height*width/safety.width;
+      if (width > 20000 || height > 20000) break;
+      if (offer({...safety,width,height})) break;
+    }
+    for (const gap of [initial.groupExtra*.5,0]) {
+      if (offer({...safety,groupExtra:gap})) break;
+    }
+    const minPitch = initial.diameter+initial.web+.12;
+    if (minPitch < safety.pitch) offer({...safety,pitch:minPitch});
+    if (minPitch < safety.lanePitch) offer({...safety,lanePitch:minPitch});
+    if (initial.tracks > 2) offer({...safety,tracks:initial.tracks-1});
+    if (initial.tracks > 3) offer({...safety,tracks:2});
+    offer({...safety,pitch:Math.min(safety.pitch,minPitch),lanePitch:Math.min(safety.lanePitch,minPitch),groupExtra:0});
+    if (initial.shape === 'rounded' && initial.radius < Math.min(initial.width,initial.height)/2) {
+      offer({...safety,radius:Math.min(Math.min(initial.width,initial.height)/2,initial.radius+10)});
+    }
+    return options;
+  }
+
+  function autoFit() {
+    if (result.validation.valid) {
+      dialog('Auto Fit',[element('p','The current board already passes validation.'),
+        element('p','Available path '+display(result.layout.available)+' · Required '+display(result.layout.required))]);
+      return;
+    }
+    dialog('Auto Fit',[element('p','Checking possible changes…')]);
+    setTimeout(() => {
+      if (!$('dialog').open || $('dialog-title').textContent !== 'Auto Fit') return;
+      const intro = element('p','Available path '+display(result.layout.available || NaN)+' · Required '+display(result.layout.required));
+      const names = {width:'Width',height:'Height',radius:'Corner radius',pitch:'Hole pitch',lanePitch:'Track pitch',
+        groupExtra:'Group gap',tracks:'Tracks',depth:'Hole depth',areaX:'Area left',areaY:'Area top',
+        areaWidth:'Area width',areaHeight:'Area height'};
+      const options = proposals().map(({next,changed}) => {
+        const descriptor = changed.map(key => {
+          const value = project.physical.has(key) ? display(next[key]) :
+            areaFields.includes(key) ? ordinary(next[key],1)+'%' : next[key];
+          return (names[key] || key)+' '+value;
+        }).join(' · ');
+        const button = element('button',descriptor);
+        button.addEventListener('click',() => {
+          $('dialog').close();
+          commit(next,true);
+          notify('Auto Fit changes applied.');
+        });
+        return button;
+      });
+      dialog('Auto Fit',[intro,element('p',options.length ? 'Choose a verified change to apply it.' :
+        'No tested adjustment fits this outline. Check the SVG boundary, cutouts or narrow sections.'),...options]);
+    },25);
+  }
+
+  for (const [id,label,shape] of shapes) {
+    const button = element('button');
+    button.type = 'button'; button.dataset.shape = id; button.title = label;
+    button.setAttribute('aria-label',label);
+    button.innerHTML = '<svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">'+shape+'</svg>';
+    button.addEventListener('click',() => {
+      const next = {...settings,shape:id};
+      if (id === 'circle') next.height = next.width;
+      commit(next,true);
+    });
+    $('shapes').append(button);
+  }
+
+  for (const [id,title,color] of manufacture.layers) {
+    const label = element('label',null,'layer-row'), check = element('input'), swatch = element('span',null,'swatch');
+    check.type = 'checkbox'; check.checked = true; check.dataset.layer = id;
+    swatch.style.setProperty('--swatch',color);
+    label.append(check,swatch,document.createTextNode(title));
+    check.addEventListener('change',() => preview.layer(id,check.checked));
+    $('layers').append(label);
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const field = element('input');
+    field.type = 'color'; field.title = 'Track '+(i+1)+' preview color'; field.setAttribute('aria-label',field.title);
+    field.addEventListener('change',() => {
+      const colors = [...settings.colors]; colors[i] = field.value;
+      commit({...settings,colors});
+    });
+    $('track-colors').append(field);
+  }
+
+  document.addEventListener('change',event => {
+    const field = event.target;
+    if (field.form !== form) return;
+    if (field.dataset.cutout) {
+      const cutouts = [...$('cutouts').querySelectorAll('input:checked')].map(input => input.dataset.cutout);
+      commit({...settings,cutouts});
+    } else if (field.name) {
+      try { changeField(field); } catch (error) { notify(error.message); paintForm(); }
+    }
+  });
+  form.addEventListener('submit',event => event.preventDefault());
+  $('draw-area').addEventListener('click',drawArea);
+  document.addEventListener('keydown',event => {
+    if (event.key === 'Escape' && !$('dialog').open && preview.cancelArea()) event.preventDefault();
+  });
+  form.elements.start.addEventListener('input',event => { $('start-value').value = event.target.value+'%'; });
+  document.querySelectorAll('[data-import]').forEach(button => button.addEventListener('click',() => $('shape-file').click()));
+  $('shape-file').addEventListener('change',event => {
+    importFile(event.target.files[0]);
+    event.target.value = '';
+  });
+  $('project-file').addEventListener('change',async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 13000000) throw new Error('The project file is too large.');
+      const loaded = project.load(await file.text());
+      if (loaded.shape === 'import') importer.parse(loaded.source,0.04);
+      commit(loaded,true);
+      notify('Project opened.');
+    } catch (error) { notify(error.message); }
+  });
+  for (const target of [$('drop-target'),$('canvas')]) {
+    target.addEventListener('dragover',event => {
+      if (!event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault(); target.classList.add('dragover');
+    });
+    target.addEventListener('dragleave',event => {
+      if (!target.contains(event.relatedTarget)) target.classList.remove('dragover');
+    });
+    target.addEventListener('drop',event => {
+      event.preventDefault(); target.classList.remove('dragover');
+      importFile(event.dataTransfer.files[0]);
+    });
+  }
+  document.querySelectorAll('[data-file]').forEach(button => button.addEventListener('click',() => {
+    $('file-menu').open = false;
+    const action = button.dataset.file;
+    if (action === 'new') commit(project.fresh(),true);
+    else if (action === 'open') $('project-file').click();
+    else if (action === 'save-as') saveAs();
+    else saveProject();
+  }));
+  document.addEventListener('click',event => {
+    if (!$('file-menu').contains(event.target)) $('file-menu').open = false;
+  });
+  document.addEventListener('keydown',event => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 's' && !$('dialog').open) { event.preventDefault(); if (event.shiftKey) saveAs(); else saveProject(); }
+    else if (['z','y'].includes(key) && !['INPUT','TEXTAREA'].includes(event.target.tagName) && !$('dialog').open) {
+      event.preventDefault(); jump(key === 'y' || event.shiftKey ? 1 : -1);
+    }
+  });
+  document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click',() => {
+    document.querySelectorAll('[data-mode]').forEach(node => node.setAttribute('aria-pressed',node === button));
+    preview.mode(button.dataset.mode);
+  }));
+  document.querySelectorAll('[data-toggle]').forEach(button => button.addEventListener('click',() =>
+    button.setAttribute('aria-pressed',preview.toggle(button.dataset.toggle))));
+  $('undo').addEventListener('click',() => jump(-1));
+  $('redo').addEventListener('click',() => jump(1));
+  $('zoom-in').addEventListener('click',() => preview.zoomBy(1.25));
+  $('zoom-out').addEventListener('click',() => preview.zoomBy(0.8));
+  $('fit-view').addEventListener('click',() => preview.fit());
+  $('fit-suggestions').addEventListener('click',autoFit);
+  $('generate').addEventListener('click',() => {
+    update();
+    notify(result.validation.valid ? 'Board generated and validated.' : 'See layout validation for the items to resolve.');
+  });
+  $('help').addEventListener('click',openHelp);
+  $('dialog-close').addEventListener('click',() => $('dialog').close());
+  for (const extension of ['svg','dxf']) {
+    $('export-'+extension).addEventListener('click',() => {
+      try {
+        exportFile(manufacture[extension](settings,result,groups),filename(extension),extension === 'svg' ? 'image/svg+xml' : 'application/dxf');
+        notify(extension.toUpperCase()+' downloaded.');
+      } catch (error) { notify(error.message); }
+    });
+  }
+  $('version').textContent = 'v'+project.VERSION;
+  update(true);
+})();
+
+</script>
+
+</body>
+</html>
