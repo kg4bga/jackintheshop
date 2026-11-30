@@ -133,6 +133,7 @@ label.check { display: flex; align-items: center; gap: 6px; min-height: 28px; fo
 .canvas #view.selecting-area { cursor: crosshair; }
 .canvas #view.drawing-path { cursor: crosshair; }
 .canvas #view[data-path-target="node"] { cursor: grab; }
+.canvas #view[data-path-target="handle"] { cursor: grab; }
 .canvas #view[data-path-target="segment"] { cursor: copy; }
 .canvas #view[data-path-target="drag"] { cursor: grabbing; }
 #view.drawing-path [data-track-geometry] { opacity: 0.22; pointer-events: none; }
@@ -329,6 +330,7 @@ dialog::backdrop { background: #080a0ab0; }
               <button type="button" id="finish-path" class="primary" disabled>Finish path</button>
               <button type="button" id="undo-path" disabled>Undo edit</button>
               <button type="button" id="delete-path-point" disabled>Delete node</button>
+              <button type="button" id="reset-path-bend" disabled>Reset bend</button>
               <button type="button" id="cancel-path">Cancel</button>
             </div>
             <p class="field-help" id="path-help">Drag the first segment, then click each turn. Use Finish path or press Enter.</p>
@@ -486,14 +488,14 @@ JITS.rules = (() => {
 </script>
   <script>
 JITS.project = (() => {
-  const VERSION = '0.1.14';
+  const VERSION = '0.1.16';
   const SCHEMA = 1;
   const DEFAULTS = Object.freeze({
     shape: 'rounded', width: 320, height: 160, radius: 28, aspect: true,
     units: 'mm', rotation: 0, mirrorX: false, mirrorY: false,
     layout: 'perimeter', pattern: 'corners', tracks: 3, start: 0, clockwise: true, shared: true,
     trackX: 0, trackY: 0, trackInset: 0,
-    customPath: [],
+    customPath: [], customBends: [],
     areaMode: 'center', areaX: 10, areaY: 10, areaWidth: 80, areaHeight: 80,
     diameter: 3.175, depth: 9.525, thickness: 19.05,
     pitch: 5, lanePitch: 6, groupExtra: 3, edge: 5, web: 1.5, tolerance: 0.025,
@@ -544,6 +546,12 @@ JITS.project = (() => {
       settings.customPath.some(p => !Array.isArray(p) || p.length !== 2 ||
         p.some(value => !Number.isFinite(value) || Math.abs(value) > 20001))) {
       throw new Error('The custom path contains invalid waypoints.');
+    }
+    if (!Array.isArray(settings.customBends) || (settings.customBends.length &&
+      settings.customBends.length !== settings.customPath.length) ||
+      settings.customBends.some(bend => bend !== null && (!Array.isArray(bend) || bend.length !== 2 ||
+        bend.some(value => !Number.isFinite(value) || value < 0.005 || value > 0.49)))) {
+      throw new Error('The custom path contains invalid curve handles.');
     }
     for (const [key, value] of Object.entries(DEFAULTS)) {
       if (typeof value === 'boolean' && typeof settings[key] !== 'boolean') {
@@ -1164,8 +1172,10 @@ JITS.geometry = (() => {
     const required = schedule(pitch,groupExtra,0,pattern,false).minimum;
     const result = emptyLayout(required,true);
     const points = JITS.customPath.boardPoints(settings.customPath,model);
+    const bends = clockwise ? settings.customBends :
+      [...settings.customBends].reverse().map(bend => bend && [bend[1],bend[0]]);
     if (!clockwise) points.reverse();
-    const built = JITS.customPath.build(points,settings);
+    const built = JITS.customPath.build(points,settings,bends);
     result.customGuide = built.guide;
     if (points.length < 2) {
       result.errors.push('Draw a custom path with at least two points.');
@@ -1231,7 +1241,7 @@ JITS.interiorRoutes = (() => {
     return points;
   }
 
-  function bundle(vertices,radiusAt,minRadius,settings) {
+  function bundle(vertices,radiusAt,minRadius,settings,customCorner) {
     const samples = [];
     function append(p,tangent) {
       if (samples.length && distance(p,samples.at(-1).p) < EPS) return;
@@ -1245,6 +1255,11 @@ JITS.interiorRoutes = (() => {
         incoming.x*outgoing.x+incoming.y*outgoing.y);
       if (Math.abs(turn) < EPS) continue;
       if (Math.abs(turn) >= Math.PI-EPS) return null;
+      const curve = customCorner?.(i);
+      if (curve) {
+        for (const {point,tangent} of curve) append(point,tangent);
+        continue;
+      }
       const tangentFactor = Math.tan(Math.abs(turn)/2);
       const r = Math.min(radiusAt(i),Math.min(distance(a,p),distance(p,b))*0.49/tangentFactor);
       if (r < minRadius-EPS) return null;
@@ -1461,40 +1476,118 @@ JITS.customPath = (() => {
     return (settings.tracks-1)*settings.lanePitch+settings.diameter;
   }
 
-  function cleanPoints(input) {
-    const points = [];
-    for (const p of input) {
-      if (points.length && distance(points.at(-1),p) < 0.05) continue;
-      while (points.length >= 2) {
-        const a = points.at(-2), b = points.at(-1);
-        const ux = b.x-a.x, uy = b.y-a.y, vx = p.x-b.x, vy = p.y-b.y;
-        if (ux*vx+uy*vy <= 0 || Math.abs(ux*vy-uy*vx) > 0.005*Math.hypot(ux,uy)*Math.hypot(vx,vy)) break;
-        points.pop();
-      }
-      points.push(p);
-    }
-    return points;
+  const SNAP_DIRECTIONS = [[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+
+  function snapPoint(start,pointer,box) {
+    const dx = pointer.x-start.x, dy = pointer.y-start.y;
+    if (Math.hypot(dx,dy) < EPS) return start;
+    const octant = Math.round(Math.atan2(dy,dx)/(Math.PI/4));
+    const [x,y] = SNAP_DIRECTIONS[(octant+8)%8];
+    const length = (dx*x+dy*y)/(x*x+y*y);
+    const limitX = x ? ((x > 0 ? box.right : box.x)-start.x)/x : Infinity;
+    const limitY = y ? ((y > 0 ? box.bottom : box.y)-start.y)/y : Infinity;
+    const travel = Math.max(0,Math.min(length,limitX,limitY));
+    const snapped = {x:start.x+x*travel,y:start.y+y*travel};
+    return JITS.geometry.inRegion(snapped,box) ? snapped : start;
   }
 
-  function build(input,settings) {
-    const points = cleanPoints(input);
-    if (points.length < 2) return {guide:points,available:0};
+  function cleanNodes(input,bends) {
+    const nodes = [];
+    for (const [index,p] of input.entries()) {
+      if (nodes.length && distance(nodes.at(-1).point,p) < 0.05) continue;
+      while (nodes.length >= 2 && !nodes.at(-1).bend) {
+        const a = nodes.at(-2).point, b = nodes.at(-1).point;
+        const ux = b.x-a.x, uy = b.y-a.y, vx = p.x-b.x, vy = p.y-b.y;
+        if (ux*vx+uy*vy <= 0 || Math.abs(ux*vy-uy*vx) > 0.005*Math.hypot(ux,uy)*Math.hypot(vx,vy)) break;
+        nodes.pop();
+      }
+      nodes.push({point:p,index,bend:bends[index] || null});
+    }
+    return nodes;
+  }
+
+  function turn(nodes,index) {
+    if (index < 1 || index >= nodes.length-1) return null;
+    const a = nodes[index-1].point, p = nodes[index].point, b = nodes[index+1].point;
+    const before = distance(p,a), after = distance(p,b);
+    const u = {x:(p.x-a.x)/before,y:(p.y-a.y)/before};
+    const v = {x:(b.x-p.x)/after,y:(b.y-p.y)/after};
+    const angle = Math.abs(Math.atan2(u.x*v.y-u.y*v.x,u.x*v.x+u.y*v.y));
+    if (angle < 0.005 || angle >= Math.PI-EPS) return null;
+    return {a,p,b,before,after,angle,bend:nodes[index].bend};
+  }
+
+  function bendRadius(settings) {
     const half = (settings.tracks-1)*settings.lanePitch/2;
-    const minRadius = half+innerRadius(settings);
+    return half+innerRadius(settings);
+  }
+
+  function bendHandles(input,bends,settings,selected) {
+    const nodes = cleanNodes(input,bends);
+    const frame = turn(nodes,nodes.findIndex(node => node.index === selected));
+    if (!frame) return null;
+    const {a,p,b,before,after,angle,bend} = frame;
+    const preferred = Math.max(12,bendRadius(settings)*1.5);
+    const trim = Math.min(preferred*Math.tan(angle/2),Math.min(before,after)*0.49);
+    const fractions = bend || [trim/before,trim/after];
+    return {node:p,neighbors:[a,b],fractions,points:[mix(p,a,fractions[0]),mix(p,b,fractions[1])]};
+  }
+
+  function bezierBend(frame,minRadius) {
+    const {a,p,b,angle,bend} = frame;
+    const from = mix(p,a,bend[0]), to = mix(p,b,bend[1]);
+    // With equal trims, the cubic approximates the standard circular fillet.
+    // Unequal trims independently adjust where the curve meets each leg.
+    const weight = (2/3)*(1-Math.tan(angle/4)**2);
+    const c1 = mix(from,p,weight), c2 = mix(to,p,weight);
+    const u = {x:c1.x-from.x,y:c1.y-from.y}, v = {x:c2.x-c1.x,y:c2.y-c1.y};
+    const w = {x:to.x-c2.x,y:to.y-c2.y};
+    const count = Math.max(18,Math.ceil(angle/(Math.PI/46)));
+    let tight = false;
+    const samples = Array.from({length:count+1},(_,i) => {
+      const t = i/count, s = 1-t;
+      const d1 = {x:3*(s*s*u.x+2*s*t*v.x+t*t*w.x),y:3*(s*s*u.y+2*s*t*v.y+t*t*w.y)};
+      const d2 = {x:6*(s*(v.x-u.x)+t*(w.x-v.x)),y:6*(s*(v.y-u.y)+t*(w.y-v.y))};
+      const speed = Math.hypot(d1.x,d1.y);
+      const curvature = speed > EPS ? Math.abs(d1.x*d2.y-d1.y*d2.x)/speed**3 : Infinity;
+      if (curvature*minRadius > 1+EPS) tight = true;
+      return {
+        point:{x:s**3*from.x+3*s*s*t*c1.x+3*s*t*t*c2.x+t**3*to.x,
+          y:s**3*from.y+3*s*s*t*c1.y+3*s*t*t*c2.y+t**3*to.y},
+        tangent:speed > EPS ? {x:d1.x/speed,y:d1.y/speed} : {x:0,y:0}
+      };
+    });
+    return {samples,tight};
+  }
+
+  function build(input,settings,bends = []) {
+    const nodes = cleanNodes(input,bends);
+    const points = nodes.map(node => node.point);
+    if (points.length < 2) return {guide:points,available:0};
+    const minRadius = bendRadius(settings);
     const preferred = Math.max(12,minRadius*1.5);
-    const lanes = bundle(points,() => preferred,minRadius,settings);
+    let tight = false;
+    const lanes = bundle(points,() => preferred,minRadius,settings,index => {
+      if (!nodes[index].bend) return null;
+      const frame = turn(nodes,index);
+      if (!frame) return null;
+      const bend = bezierBend(frame,minRadius);
+      tight ||= bend.tight;
+      return bend.samples;
+    });
     if (!lanes) {
       return {guide:points,available:0,error:'A turn is too tight for these tracks. Move the waypoints farther apart or open up the angle.'};
     }
     const guide = lanes[0].map((p,i) => mix(p,lanes.at(-1)[i],0.5));
     const metric = routeMetric(lanes,false);
     const available = metric.at(-1);
-    const error = crossing(lanes,false,lanes.length) || available <= EPS ?
+    const error = tight ? 'An adjusted bend is too tight for these tracks. Pull its handles farther from the node.' :
+      crossing(lanes,false,lanes.length) || available <= EPS ?
       'The custom path crosses itself or brings two lanes together. Separate the passes.' : '';
     return {lanes,guide,metric,available,error};
   }
 
-  return {boardPoints,projectPoints,bandWidth,build};
+  return {boardPoints,projectPoints,bandWidth,bendHandles,snapPoint,build};
 })();
 
 </script>
@@ -2729,7 +2822,7 @@ JITS.preview = (() => {
         '" stroke-width="1.5" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/></g>';
     }
 
-    function pathNodes(points,selected,scale) {
+    function pathNodes(points,bends,selected,scale) {
       const control = points.length > 1 ? '<path data-custom-control d="'+path(points,false)+
         '" fill="none" stroke="#a7b9be" stroke-width="1" stroke-opacity=".62" vector-effect="non-scaling-stroke"/>' : '';
       const hover = draft.target?.kind === 'segment' && !draft.gesture ?
@@ -2742,7 +2835,13 @@ JITS.preview = (() => {
           '" stroke="'+(active ? '#ffc29c' : '#77c5d9')+'" stroke-width="1.5" vector-effect="non-scaling-stroke"'+
           ' fill="'+(active ? '#d07949' : '#172327')+'"><title>Node '+(i+1)+'</title></circle>';
       }).join('');
-      return '<g pointer-events="none">'+control+hover+nodes+'</g>';
+      const bend = JITS.customPath.bendHandles(points,bends,drawing.settings,selected);
+      const handles = bend ? '<path d="'+path([bend.points[0],bend.node,bend.points[1]],false)+
+        '" fill="none" stroke="#f2af84" stroke-width="1.3" vector-effect="non-scaling-stroke"/>'+
+        bend.points.map((p,i) => '<rect data-bend-handle="'+i+'" x="'+n(p.x-4*scale)+'" y="'+n(p.y-4*scale)+
+          '" width="'+(8*scale)+'" height="'+(8*scale)+'" fill="#172327" stroke="#ffc29c" stroke-width="1.5"'+
+          ' vector-effect="non-scaling-stroke"><title>'+ (i ? 'Exit' : 'Entry')+' bend handle</title></rect>').join('') : '';
+      return '<g pointer-events="none">'+control+hover+handles+nodes+'</g>';
     }
 
     function customGuide(scale) {
@@ -2752,20 +2851,28 @@ JITS.preview = (() => {
           customBand(result.customGuide,true) : '';
       }
       const active = draft.gesture;
-      const editingNode = active && ['node','segment'].includes(active.kind);
+      const editingNode = active && active.kind !== 'append';
       const changed = editingNode ? pathEditAt(draft.hover || active.start) : null;
       const nodes = changed?.points || draft.points;
+      const bends = changed?.bends || draft.bends;
       const selected = changed?.selected ?? draft.selected;
       const candidate = [...nodes];
       if (!candidate.length && active?.kind === 'append') candidate.push(clampPoint(active.start));
-      const extend = !editingNode && (active || (draft.extend && draft.selected === -1 && !draft.target));
-      if (extend && candidate.length && draft.hover && distance(candidate.at(-1),draft.hover) >= scale*2) {
-        candidate.push(clampPoint(draft.hover));
+      const snapping = !editingNode && (draft.shift || active?.snap);
+      const extend = !editingNode && (active || snapping || (draft.extend && draft.selected === -1 && !draft.target));
+      let angularGuide = '';
+      if (extend && candidate.length && draft.hover) {
+        const last = candidate.at(-1), next = pathEndpoint(last,draft.hover,snapping);
+        if (distance(last,next) >= scale*2) {
+          candidate.push(next);
+          if (snapping) angularGuide = '<path data-angle-guide d="'+path([last,next],false)+
+            '" fill="none" stroke="#ffc29c" stroke-width="1.6" vector-effect="non-scaling-stroke" pointer-events="none"/>';
+        }
       }
-      const {guide,available,error} = JITS.customPath.build(candidate,drawing.settings);
+      const {guide,available,error} = JITS.customPath.build(candidate,drawing.settings,bends);
       draft.progress({count:draft.points.length,selected:draft.selected,canUndo:!!draft.history.length,
-        available,error,required:result.required});
-      return customBand(guide,error)+pathNodes(nodes,selected,scale);
+        canReset:!!draft.bends[draft.selected],available,error,required:result.required,snapping});
+      return customBand(guide,error)+angularGuide+pathNodes(nodes,bends,selected,scale);
     }
 
     function render() {
@@ -2872,6 +2979,14 @@ JITS.preview = (() => {
     function hitPath(point) {
       const scale = basePixel/zoom;
       let best, gap = 10*scale;
+      const frame = JITS.customPath.bendHandles(draft.points,draft.bends,drawing.settings,draft.selected);
+      frame?.points.forEach((handle,side) => {
+        const d = distance(handle,point);
+        if (d < gap && d < 8*scale) {
+          gap = d;
+          best = {kind:'handle',index:draft.selected,side,point:handle,frame};
+        }
+      });
       draft.points.forEach((node,index) => {
         const d = distance(node,point);
         if (d < gap) {
@@ -2899,31 +3014,70 @@ JITS.preview = (() => {
     function pathEditAt(pointer) {
       const {gesture} = draft;
       const points = [...draft.points];
+      const bends = [...draft.bends];
       const gap = Math.max(0.05,2*basePixel/zoom);
       const room = points.length < JITS.project.maxPathPoints;
       if (gesture.kind === 'append') {
-        if (!points.length) points.push(clampPoint(gesture.start));
-        const point = clampPoint(pointer);
-        if (room && distance(points.at(-1),point) >= gap) points.push(point);
-        return {points,selected:-1};
+        if (!points.length) { points.push(clampPoint(gesture.start)); bends.push(null); }
+        const point = pathEndpoint(points.at(-1),pointer,gesture.snap || draft.shift);
+        if (room && distance(points.at(-1),point) >= gap) { points.push(point); bends.push(null); }
+        return {points,bends,selected:-1};
       }
       const {kind,index,point,start} = gesture;
       const changed = distance(pointer,start) >= gap;
+      if (kind === 'handle') {
+        if (changed) {
+          const {frame,side} = gesture, p = frame.node, neighbor = frame.neighbors[side];
+          const dx = neighbor.x-p.x, dy = neighbor.y-p.y;
+          const x = point.x+pointer.x-start.x, y = point.y+pointer.y-start.y;
+          const fractions = frame.fractions.map(value => clamp(value,0.005,0.49));
+          fractions[side] = Number(clamp(((x-p.x)*dx+(y-p.y)*dy)/(dx*dx+dy*dy),0.005,0.49).toFixed(8));
+          bends[index] = fractions;
+        }
+        return {points,bends,selected:index};
+      }
       const next = changed ? clampPoint({x:point.x+pointer.x-start.x,y:point.y+pointer.y-start.y}) : point;
       if (kind === 'node') {
         points[index] = next;
-        return {points,selected:index};
+        return {points,bends,selected:index};
       }
-      if (!room) return {points,selected:draft.selected};
+      if (!room) return {points,bends,selected:draft.selected};
       points.splice(index+1,0,next);
-      return {points,selected:index+1};
+      bends.splice(index+1,0,null);
+      return {points,bends,selected:index+1};
     }
 
-    function applyPathEdit({points,selected}) {
-      if (points.length !== draft.points.length || points.some((p,i) => distance(p,draft.points[i]) > 1e-7)) {
-        draft.history.push({points:draft.points,selected:draft.selected});
+    function pathEndpoint(start,pointer,snap) {
+      return snap ? JITS.customPath.snapPoint(start,pointer,drawing.data.model.box) : clampPoint(pointer);
+    }
+
+    function updatePathTarget() {
+      draft.target = !draft.shift && draft.hover ? hitPath(draft.hover) : null;
+      if (draft.target) svg.dataset.pathTarget = draft.target.kind;
+      else delete svg.dataset.pathTarget;
+    }
+
+    function setPathShift(held) {
+      if (!draft || draft.shift === held) return;
+      draft.shift = held;
+      if (!draft.gesture) updatePathTarget();
+      queue();
+    }
+
+    for (const eventName of ['keydown','keyup']) {
+      document.addEventListener(eventName,event => {
+        if (event.key === 'Shift') setPathShift(event.shiftKey);
+      });
+    }
+    window.addEventListener('blur',() => setPathShift(false));
+
+    function applyPathEdit({points,bends,selected}) {
+      if (points.length !== draft.points.length || points.some((p,i) => distance(p,draft.points[i]) > 1e-7) ||
+        bends.some((bend,i) => bend !== draft.bends[i])) {
+        draft.history.push({points:draft.points,bends:draft.bends,selected:draft.selected});
         if (draft.history.length > 120) draft.history.shift();
         draft.points = points;
+        draft.bends = bends;
       }
       draft.selected = selected;
       draft.hover = draft.target = null;
@@ -2947,8 +3101,9 @@ JITS.preview = (() => {
       if (draft) {
         event.preventDefault();
         svg.focus({preventScroll:true});
-        const start = worldPoint(event), target = hitPath(start);
-        draft.gesture = {...(target || {kind:'append'}),start};
+        draft.shift = event.shiftKey;
+        const start = worldPoint(event), target = draft.shift ? null : hitPath(start);
+        draft.gesture = {...(target || {kind:'append',snap:draft.shift}),start};
         if (target?.kind === 'node') draft.selected = target.index;
         draft.hover = start;
         if (target) svg.dataset.pathTarget = 'drag';
@@ -2988,11 +3143,8 @@ JITS.preview = (() => {
     svg.addEventListener('pointermove',event => {
       if (draft) {
         draft.hover = worldPoint(event);
-        if (!draft.gesture) {
-          draft.target = hitPath(draft.hover);
-          if (draft.target) svg.dataset.pathTarget = draft.target.kind;
-          else delete svg.dataset.pathTarget;
-        }
+        draft.shift = event.shiftKey;
+        if (!draft.gesture) updatePathTarget();
         queue();
       } else if (trackDrag) {
         trackDrag.delta = trackDelta(event);
@@ -3012,6 +3164,7 @@ JITS.preview = (() => {
     const stop = () => { drag = null; svg.classList.remove('dragging'); };
     svg.addEventListener('pointerup',event => {
       if (draft?.gesture) {
+        draft.shift = event.shiftKey;
         const edit = pathEditAt(worldPoint(event));
         draft.gesture = null;
         applyPathEdit(edit);
@@ -3079,8 +3232,9 @@ JITS.preview = (() => {
       selectArea(done) { selection = {done}; svg.classList.add('selecting-area'); },
       cancelArea() { return endSelection(null); },
       cancelPlacement() { return endTrackDrag(null) || endSelection(null); },
-      startPath(points,progress,done) {
-        draft = {points:[...points],selected:-1,history:[],extend:!points.length,progress,done};
+      startPath(points,bends,progress,done) {
+        draft = {points:[...points],bends:points.map((_,i) => bends[i] || null),
+          selected:-1,history:[],extend:!points.length,shift:false,progress,done};
         svg.classList.add('drawing-path');
         queue();
       },
@@ -3095,10 +3249,20 @@ JITS.preview = (() => {
       },
       deletePathPoint() {
         if (!draft || draft.selected < 0) return false;
-        applyPathEdit({points:draft.points.filter((_,i) => i !== draft.selected),selected:-1});
+        const kept = (_,i) => i !== draft.selected;
+        applyPathEdit({points:draft.points.filter(kept),bends:draft.bends.filter(kept),selected:-1});
         return true;
       },
-      finishPath() { return draft?.points.length >= 2 && endPath(draft.points); },
+      resetPathBend() {
+        if (!draft?.bends[draft.selected]) return false;
+        const bends = [...draft.bends];
+        bends[draft.selected] = null;
+        applyPathEdit({points:draft.points,bends,selected:draft.selected});
+        return true;
+      },
+      finishPath() {
+        return draft?.points.length >= 2 && endPath({points:draft.points,bends:draft.bends});
+      },
       cancelPath() { return endPath(null); },
       fit() { zoom = 1; shift = {x:0,y:0}; queue(); },
       zoomBy
@@ -3509,13 +3673,14 @@ JITS.preview = (() => {
     $('finish-path').disabled = !(progress?.count >= 2);
     $('undo-path').disabled = !progress?.canUndo;
     $('delete-path-point').disabled = !(progress?.selected >= 0);
+    $('reset-path-bend').disabled = !progress?.canReset;
     $('path-help').textContent = progress && progress.count >= 2 ?
-      'Drag a node to move it. Click a control line to insert one, or click empty space to extend the path.' :
-      'Drag the first segment, then click each turn. Use Finish path or press Enter.';
+      'Drag nodes or bend handles to adjust the path. Click a control line to insert a node. Shift-click snaps the next segment to 45° steps.' :
+      'Click to start, then click each turn. Hold Shift for 45° steps. Use Finish path or Enter when done.';
     const width = display(JITS.customPath.bandWidth(settings));
     const length = progress?.available ?? result.layout.available;
     const required = progress?.required ?? result.layout.required;
-    $('path-metrics').textContent = 'Lane width '+width+(length > 0 ?
+    $('path-metrics').textContent = (progress?.snapping ? '45° snap on · ' : '')+'Lane width '+width+(length > 0 ?
       ' · Path '+display(length)+' / '+display(required) : '')+
       (progress?.error ? ' · '+progress.error : '');
     if (!progress) return;
@@ -3540,14 +3705,15 @@ JITS.preview = (() => {
     $('notice').hidden = true;
     const points = reuse ? JITS.customPath.boardPoints(settings.customPath,result.model) : [];
     paintPathControls({count:points.length,available:0});
-    preview.startPath(points,paintPathControls,finished => {
+    preview.startPath(points,reuse ? settings.customBends : [],paintPathControls,finished => {
       if (!finished) {
         paintPathControls();
         paintInspector();
         return;
       }
-      const customPath = JITS.customPath.projectPoints(finished,result.model);
-      commit({...settings,customPath});
+      const customPath = JITS.customPath.projectPoints(finished.points,result.model);
+      const customBends = finished.bends.some(Boolean) ? finished.bends : [];
+      commit({...settings,customPath,customBends});
       notify(result.validation.valid ? 'Custom path generated.' : 'Path saved. Check the inspector or edit the waypoints.');
     });
     $('view').focus({preventScroll:true});
@@ -3809,6 +3975,7 @@ JITS.preview = (() => {
   $('edit-path').addEventListener('click',() => editCustomPath(true));
   $('undo-path').addEventListener('click',() => preview.undoPathEdit());
   $('delete-path-point').addEventListener('click',() => preview.deletePathPoint());
+  $('reset-path-bend').addEventListener('click',() => preview.resetPathBend());
   $('finish-path').addEventListener('click',() => preview.finishPath());
   $('cancel-path').addEventListener('click',() => preview.cancelPath());
   $('reset-track').addEventListener('click',() => commit({...settings,trackX:0,trackY:0}));
