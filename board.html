@@ -102,6 +102,7 @@ select { min-height: 31px; appearance: none; padding: 4px 24px 4px 8px; width: 1
 .area-settings { display: grid; gap: 8px; margin-top: 10px; }
 .area-actions { align-items: end; }
 .area-actions button { min-height: 32px; padding-inline: 5px; font-size: 12px; }
+.path-actions button { min-height: 32px; padding-inline: 5px; font-size: 12px; }
 .area-actions button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .fields label, .import-settings label { display: grid; gap: 3px; color: var(--muted); font-size: 13px; }
 .fields input, .fields select { width: 100%; min-width: 0; height: 32px; padding-left: 8px; background-color: var(--cell); }
@@ -130,7 +131,14 @@ label.check { display: flex; align-items: center; gap: 6px; min-height: 28px; fo
 .canvas #view { position: absolute; width: 100%; height: 100%; inset: 0; touch-action: none; cursor: grab; }
 .canvas #view.dragging { cursor: grabbing; }
 .canvas #view.selecting-area { cursor: crosshair; }
+.canvas #view.drawing-path { cursor: crosshair; }
+.canvas #view[data-path-target="node"] { cursor: grab; }
+.canvas #view[data-path-target="segment"] { cursor: copy; }
+.canvas #view[data-path-target="drag"] { cursor: grabbing; }
+#view.drawing-path [data-track-geometry] { opacity: 0.22; pointer-events: none; }
+#path-metrics { font-variant-numeric: tabular-nums; color: #94cbd4; }
 #view [data-area-handle="move"], #view[data-area-drag="move"] { cursor: move; }
+#view [data-track-move], #view.movable-track [data-track-geometry] [data-hole], #view[data-track-dragging="true"] { cursor: move; }
 #view [data-area-handle="n"], #view [data-area-handle="s"], #view[data-area-drag="n"], #view[data-area-drag="s"] { cursor: ns-resize; }
 #view [data-area-handle="e"], #view [data-area-handle="w"], #view[data-area-drag="e"], #view[data-area-drag="w"] { cursor: ew-resize; }
 #view [data-area-handle="nw"], #view [data-area-handle="se"], #view[data-area-drag="nw"], #view[data-area-drag="se"] { cursor: nwse-resize; }
@@ -156,6 +164,7 @@ label.check { display: flex; align-items: center; gap: 6px; min-height: 28px; fo
 .validation-block, .layer-block { padding: 14px; border-bottom: 1px solid var(--line); }
 .validation-badge { display: flex; align-items: center; gap: 7px; border: 1px solid #3a5843; color: var(--green); background: #26382d; border-radius: 6px; padding: 7px 9px; font-weight: 650; margin: 10px 0 8px; }
 .validation-badge.bad { color: var(--error); background: #3a2927; border-color: #734b44; }
+.validation-badge.draft { color: #a2d4df; background: #233539; border-color: #41656d; }
 .measurements { display: grid; grid-template-columns: minmax(0,1fr) auto; font-size: 13px; row-gap: 1px; }
 .measurements dt, .measurements dd { padding-block: 5px; border-bottom: 1px solid var(--line-soft); }
 .measurements dt { color: var(--muted); }
@@ -174,6 +183,7 @@ label.check { display: flex; align-items: center; gap: 6px; min-height: 28px; fo
 .statusbar span:not(:first-child) { border-left: 1px solid var(--line); padding-left: 14px; }
 #status-valid { color: var(--green); }
 #status-valid.bad { color: var(--error); }
+#status-valid.draft { color: #a2d4df; }
 .status-version { margin-left: auto; white-space: nowrap; }
 dialog { width: min(520px, calc(100% - 28px)); padding: 17px; border-radius: 12px; border: 1px solid #505252; color: var(--text); background: #222527; box-shadow: 0 20px 65px #0009; }
 dialog::backdrop { background: #080a0ab0; }
@@ -297,7 +307,7 @@ dialog::backdrop { background: #080a0ab0; }
         </details>
         <details name="board-settings"><summary>Scoring layout</summary>
           <div class="fields">
-            <label>Layout<select name="layout"><option value="perimeter">Perimeter</option><option value="zigzag">Zigzag</option><option value="serpentine">Serpentine</option><option value="loop">Loop</option><option value="coil">Coil</option><option value="area">Area</option></select></label>
+            <label>Layout<select name="layout"><option value="perimeter">Perimeter</option><option value="zigzag">Zigzag</option><option value="serpentine">Serpentine</option><option value="loop">Loop</option><option value="coil">Coil</option><option value="area">Area</option><option value="custom">Custom path</option></select></label>
             <label>Tracks<select name="tracks"><option>2</option><option>3</option><option>4</option></select></label>
             <label>Direction<select name="clockwise"><option value="true">Clockwise</option><option value="false">Counterclockwise</option></select></label>
             <label>Finish hole<select name="shared"><option value="true">Shared</option><option value="false">Individual</option></select></label>
@@ -309,6 +319,29 @@ dialog::backdrop { background: #080a0ab0; }
               </select>
               <span id="pattern-hint"></span>
             </label>
+          </div>
+          <div id="path-settings" class="area-settings" hidden>
+            <div class="fields path-actions" id="path-idle">
+              <button type="button" id="draw-path">Draw path</button>
+              <button type="button" id="edit-path" hidden>Edit path</button>
+            </div>
+            <div class="fields path-actions" id="path-editing" hidden>
+              <button type="button" id="finish-path" class="primary" disabled>Finish path</button>
+              <button type="button" id="undo-path" disabled>Undo edit</button>
+              <button type="button" id="delete-path-point" disabled>Delete node</button>
+              <button type="button" id="cancel-path">Cancel</button>
+            </div>
+            <p class="field-help" id="path-help">Drag the first segment, then click each turn. Use Finish path or press Enter.</p>
+            <p class="field-help" id="path-metrics"></p>
+          </div>
+          <div id="track-placement" class="area-settings">
+            <div class="fields area-actions">
+              <label>Track X <span class="unit-field"><input name="trackX" type="number" step="any"><span data-unit></span></span></label>
+              <label>Track Y <span class="unit-field"><input name="trackY" type="number" step="any"><span data-unit></span></span></label>
+              <label>Track inset <span class="unit-field"><input name="trackInset" type="number" step="any"><span data-unit></span></span></label>
+              <button type="button" id="reset-track">Reset position</button>
+            </div>
+            <p class="field-help">Drag the track grip to move it. Increase the inset for more room near the edges.</p>
           </div>
           <div id="area-settings" class="area-settings" hidden>
             <div class="fields area-actions">
@@ -372,7 +405,7 @@ dialog::backdrop { background: #080a0ab0; }
         </div>
       </div>
       <div class="canvas" id="canvas">
-        <svg id="view" role="img" aria-label="Interactive cribbage board preview"></svg>
+        <svg id="view" role="img" aria-label="Interactive cribbage board preview" tabindex="-1"></svg>
         <div class="canvas-controls" aria-label="Display controls">
           <button class="icon" data-toggle="grid" title="Toggle grid" aria-label="Toggle grid" aria-pressed="true"><svg><use href="#i-grid"/></svg></button>
           <button class="icon" data-toggle="rulers" title="Toggle rulers" aria-label="Toggle rulers" aria-pressed="true"><svg><use href="#i-ruler"/></svg></button>
@@ -453,12 +486,14 @@ JITS.rules = (() => {
 </script>
   <script>
 JITS.project = (() => {
-  const VERSION = '0.1.11';
+  const VERSION = '0.1.14';
   const SCHEMA = 1;
   const DEFAULTS = Object.freeze({
     shape: 'rounded', width: 320, height: 160, radius: 28, aspect: true,
     units: 'mm', rotation: 0, mirrorX: false, mirrorY: false,
     layout: 'perimeter', pattern: 'corners', tracks: 3, start: 0, clockwise: true, shared: true,
+    trackX: 0, trackY: 0, trackInset: 0,
+    customPath: [],
     areaMode: 'center', areaX: 10, areaY: 10, areaWidth: 80, areaHeight: 80,
     diameter: 3.175, depth: 9.525, thickness: 19.05,
     pitch: 5, lanePitch: 6, groupExtra: 3, edge: 5, web: 1.5, tolerance: 0.025,
@@ -471,6 +506,7 @@ JITS.project = (() => {
   const ranges = {
     width: [1, 20000], height: [1, 20000], radius: [0, 10000], rotation: [-360, 360],
     tracks: [2, 4], start: [0, 99.9], diameter: [0.1, 100], depth: [0.1, 1000],
+    trackX: [-20000, 20000], trackY: [-20000, 20000], trackInset: [0, 10000],
     areaX: [0, 99], areaY: [0, 99], areaWidth: [1, 100], areaHeight: [1, 100],
     thickness: [0.1, 1000], pitch: [0.1, 1000], lanePitch: [0.1, 1000],
     groupExtra: [0, 1000], edge: [0, 1000], web: [0, 1000], tolerance: [0.005, 0.5],
@@ -479,10 +515,11 @@ JITS.project = (() => {
   const units = new Set(['mm', 'in']);
   const shapes = new Set(['rounded', 'rectangle', 'circle', 'oval', 'hexagon', 'import']);
   const patterns = new Set(['corners', 'even', 'groups']);
-  const layouts = new Set(['perimeter', 'zigzag', 'serpentine', 'loop', 'coil', 'area']);
+  const layouts = new Set(['perimeter','zigzag','serpentine','loop','coil','area','custom']);
+  const maxPathPoints = 96;
   const areas = new Set(['center','custom']);
   const physical = new Set(['width', 'height', 'radius', 'diameter', 'depth', 'thickness',
-    'pitch', 'lanePitch', 'groupExtra', 'edge', 'web', 'tolerance', 'fontSize']);
+    'pitch', 'lanePitch', 'groupExtra', 'edge', 'web', 'tolerance', 'fontSize','trackX','trackY','trackInset']);
   const fromUnit = (number, unit) => number * (unit === 'in' ? 25.4 : 1);
   const toUnit = (number, unit) => number / (unit === 'in' ? 25.4 : 1);
   const fresh = () => structuredClone(DEFAULTS);
@@ -502,6 +539,11 @@ JITS.project = (() => {
     if (!areas.has(settings.areaMode) || settings.areaX+settings.areaWidth > 100+1e-7 ||
       settings.areaY+settings.areaHeight > 100+1e-7) {
       throw new Error('The custom track area must stay inside the board preview bounds.');
+    }
+    if (!Array.isArray(settings.customPath) || settings.customPath.length > maxPathPoints ||
+      settings.customPath.some(p => !Array.isArray(p) || p.length !== 2 ||
+        p.some(value => !Number.isFinite(value) || Math.abs(value) > 20001))) {
+      throw new Error('The custom path contains invalid waypoints.');
     }
     for (const [key, value] of Object.entries(DEFAULTS)) {
       if (typeof value === 'boolean' && typeof settings[key] !== 'boolean') {
@@ -543,7 +585,7 @@ JITS.project = (() => {
     return settings;
   }
 
-  return {VERSION, ranges, physical, fromUnit, toUnit, fresh, checkSettings, save, load};
+  return {VERSION,ranges,physical,fromUnit,toUnit,fresh,checkSettings,save,load,maxPathPoints};
 })();
 
 
@@ -829,7 +871,9 @@ JITS.geometry = (() => {
       {x:box.right-inset,y:box.bottom-inset}, {x:box.x+inset,y:box.bottom-inset}
     ]) : [];
     const machiningTolerance = settings.shape === 'rectangle' || settings.shape === 'hexagon' ? 0 : settings.tolerance;
-    return {outline, cutouts, engraving, box: bounds(outline), warnings, machiningTolerance, cornerTargets};
+    const pathFrame = {cx:-shifted.x,cy:-shifted.y,sine,cosine,
+      width:scaleX*box.width,height:scaleY*box.height};
+    return {outline,cutouts,engraving,box:bounds(outline),warnings,machiningTolerance,cornerTargets,pathFrame};
   }
 
   function inward(outline, inset) {
@@ -971,6 +1015,15 @@ JITS.geometry = (() => {
     return mix(lane[lo],lane[(lo+1)%lane.length],(s-at[lo])/(at[lo+1]-at[lo]));
   }
 
+  const COUNTERS_WONT_FIT = 'The game counter rows do not fit in the usable interior.';
+
+  function placeCounters(settings,model,result) {
+    if (!settings.counters) return;
+    const found = counters(settings,model,result.holes,result.region);
+    if (found.length) result.holes.push(...found);
+    else result.errors.push(COUNTERS_WONT_FIT);
+  }
+
   function assemble(settings,model,result,stations,station,knots) {
     const {tracks,shared,diameter,pitch,lanePitch,web} = settings, r = diameter/2;
     result.stations = stations.map(entry => ({
@@ -997,11 +1050,7 @@ JITS.geometry = (() => {
       const s = (before.distance+after.distance)/2;
       result.marks.push({score:before.score,points:result.lanes.map((_,lane) => station(s,lane))});
     }
-    if (settings.counters) {
-      const found = counters(settings,model,result.holes,result.region);
-      if (!found.length) result.errors.push('The game counter rows do not fit in the usable interior.');
-      else result.holes.push(...found);
-    }
+    placeCounters(settings,model,result);
     if (pitch+EPS < diameter+web) result.errors.push('Hole center spacing must be at least the diameter plus the minimum web.');
     if (lanePitch+EPS < diameter+web) result.errors.push('Track center spacing must be at least the diameter plus the minimum web.');
     return result;
@@ -1013,7 +1062,7 @@ JITS.geometry = (() => {
     const result = emptyLayout(required);
     try {
       const raw = Array.from({length: tracks}, (_, i) => inward(model.outline,
-        edge + r + model.machiningTolerance + 0.004 + i * lanePitch));
+        edge+r+settings.trackInset+model.machiningTolerance+0.004+i*lanePitch));
       if (crossing([...raw, model.outline]) || raw.some(lane => !contains(lane[0], model.outline))) {
         throw new Error('The perimeter offsets cross or split. Try a larger board, fewer tracks or less track spacing.');
       }
@@ -1110,13 +1159,53 @@ JITS.geometry = (() => {
     return best;
   }
 
-  const strategies = {perimeter,zigzag:interior,serpentine:interior,loop:interior,coil:interior,area:interior};
+  function custom(settings,model) {
+    const {pitch,groupExtra,pattern,clockwise} = settings;
+    const required = schedule(pitch,groupExtra,0,pattern,false).minimum;
+    const result = emptyLayout(required,true);
+    const points = JITS.customPath.boardPoints(settings.customPath,model);
+    if (!clockwise) points.reverse();
+    const built = JITS.customPath.build(points,settings);
+    result.customGuide = built.guide;
+    if (points.length < 2) {
+      result.errors.push('Draw a custom path with at least two points.');
+      return result;
+    }
+    if (built.error) result.errors.push(built.error);
+    if (!built.lanes) {
+      if (!built.error) result.errors.push('The custom path needs two distinct points.');
+      return result;
+    }
+    const {lanes,metric,available} = built;
+    Object.assign(result,{lanes,available});
+    if (available+EPS < required) {
+      result.errors.push('The custom path is too short. Edit the path and add a longer pass.');
+      return result;
+    }
+    const {stations} = schedule(pitch,groupExtra,available,pattern,false);
+    return assemble(settings,model,result,stations,(s,lane) => routePoint(lanes[lane],metric,s),metric);
+  }
+
+  const strategies = {perimeter,zigzag:interior,serpentine:interior,loop:interior,coil:interior,area:interior,custom};
   function layout(settings,model,check,fitOnly = false) {
-    return strategies[settings.layout](settings,model,check,fitOnly);
+    const result = strategies[settings.layout](settings,model,check,fitOnly);
+    if (settings.layout === 'area' || settings.layout === 'custom' || (!settings.trackX && !settings.trackY)) return result;
+    const shift = point => ({...point,x:point.x+settings.trackX,y:point.y+settings.trackY});
+    const shiftPaths = paths => paths.map(points => points.map(shift));
+    const shiftEntries = entries => entries.map(entry => ({...entry,points:entry.points.map(shift)}));
+    result.lanes = shiftPaths(result.lanes);
+    if (!result.stations.length) return result;
+    result.stations = shiftEntries(result.stations);
+    result.marks = shiftEntries(result.marks);
+    result.routes = shiftPaths(result.routes);
+    result.holes = result.holes.filter(hole => hole.kind !== 'counters').map(shift);
+    result.errors = result.errors.filter(error => error !== COUNTERS_WONT_FIT);
+    placeCounters(settings,model,result);
+    return result;
   }
 
   return {EPS, area, bounds, clean, crossing, contains, intersects, distance, edgeDistance,
-    mix, ellipse, roundedRect, builtIn, board, layout, stockDistance, inRegion};
+    mix, ellipse, roundedRect, builtIn, board, layout, stockDistance, inRegion,routeMetric};
 })();
 
 
@@ -1154,6 +1243,8 @@ JITS.interiorRoutes = (() => {
       const incoming = unit(a,p), outgoing = unit(p,b);
       const turn = Math.atan2(incoming.x*outgoing.y-incoming.y*outgoing.x,
         incoming.x*outgoing.x+incoming.y*outgoing.y);
+      if (Math.abs(turn) < EPS) continue;
+      if (Math.abs(turn) >= Math.PI-EPS) return null;
       const tangentFactor = Math.tan(Math.abs(turn)/2);
       const r = Math.min(radiusAt(i),Math.min(distance(a,p),distance(p,b))*0.49/tangentFactor);
       if (r < minRadius-EPS) return null;
@@ -1190,7 +1281,7 @@ JITS.interiorRoutes = (() => {
 
   const offsets = [[0,0],[0.035,0],[0.035,0.035],[0.075,0.035],[0.075,0.075],
     [0.12,0.075],[0.12,0.12],[0.17,0.12],[0.17,0.17],[0.225,0.14],[0.225,0.225]];
-  const clearance = (settings,model) => settings.edge+settings.diameter/2+model.machiningTolerance+0.015;
+  const clearance = (settings,model) => settings.edge+settings.trackInset+settings.diameter/2+model.machiningTolerance+0.015;
   const innerRadius = settings => Math.max(settings.pitch*0.83,(settings.diameter+settings.web)*0.85,3);
   const areaMargin = settings => settings.diameter/2+(settings.tracks-1)*settings.lanePitch/2+0.015;
 
@@ -1341,7 +1432,69 @@ JITS.interiorRoutes = (() => {
   }
 
   return {zigzag:openCandidates,serpentine:openCandidates,loop:loopCandidates,coil:coilCandidates,
-    area:areaCandidates,customRegion,areaLengthBound};
+    area:areaCandidates,customRegion,areaLengthBound,bundle,innerRadius};
+})();
+
+</script>
+  <script>
+JITS.customPath = (() => {
+  const {EPS,distance,mix,crossing,routeMetric} = JITS.geometry;
+  const {bundle,innerRadius} = JITS.interiorRoutes;
+
+  function boardPoints(points,{pathFrame:f}) {
+    return points.map(([u,v]) => {
+      const x = (u-0.5)*f.width, y = (v-0.5)*f.height;
+      return {x:f.cx+x*f.cosine-y*f.sine,y:f.cy+x*f.sine+y*f.cosine};
+    });
+  }
+
+  function projectPoints(points,{pathFrame:f}) {
+    const round = value => Number(value.toFixed(8));
+    return points.map(p => {
+      const x = p.x-f.cx, y = p.y-f.cy;
+      return [round((x*f.cosine+y*f.sine)/f.width+0.5),
+        round((y*f.cosine-x*f.sine)/f.height+0.5)];
+    });
+  }
+
+  function bandWidth(settings) {
+    return (settings.tracks-1)*settings.lanePitch+settings.diameter;
+  }
+
+  function cleanPoints(input) {
+    const points = [];
+    for (const p of input) {
+      if (points.length && distance(points.at(-1),p) < 0.05) continue;
+      while (points.length >= 2) {
+        const a = points.at(-2), b = points.at(-1);
+        const ux = b.x-a.x, uy = b.y-a.y, vx = p.x-b.x, vy = p.y-b.y;
+        if (ux*vx+uy*vy <= 0 || Math.abs(ux*vy-uy*vx) > 0.005*Math.hypot(ux,uy)*Math.hypot(vx,vy)) break;
+        points.pop();
+      }
+      points.push(p);
+    }
+    return points;
+  }
+
+  function build(input,settings) {
+    const points = cleanPoints(input);
+    if (points.length < 2) return {guide:points,available:0};
+    const half = (settings.tracks-1)*settings.lanePitch/2;
+    const minRadius = half+innerRadius(settings);
+    const preferred = Math.max(12,minRadius*1.5);
+    const lanes = bundle(points,() => preferred,minRadius,settings);
+    if (!lanes) {
+      return {guide:points,available:0,error:'A turn is too tight for these tracks. Move the waypoints farther apart or open up the angle.'};
+    }
+    const guide = lanes[0].map((p,i) => mix(p,lanes.at(-1)[i],0.5));
+    const metric = routeMetric(lanes,false);
+    const available = metric.at(-1);
+    const error = crossing(lanes,false,lanes.length) || available <= EPS ?
+      'The custom path crosses itself or brings two lanes together. Separate the passes.' : '';
+    return {lanes,guide,metric,available,error};
+  }
+
+  return {boardPoints,projectPoints,bandWidth,build};
 })();
 
 </script>
@@ -1914,7 +2067,8 @@ JITS.validation = (() => {
     if (layout.routes?.some(route => model.cutouts.some(cutout => routeMeetsCutout(route, cutout)))) {
       errors.push('A scoring route crosses an internal cutout.');
     }
-    if (settings.layout !== 'perimeter' && layout.routes?.some(route => !contains(route[0],model.outline) ||
+    const moved = settings.layout !== 'area' && (settings.trackX || settings.trackY);
+    if ((settings.layout !== 'perimeter' || moved) && layout.routes?.some(route => !contains(route[0],model.outline) ||
       route.slice(1).some((b,i) => model.outline.some((c,j) =>
         intersects(route[i],b,c,model.outline[(j+1)%model.outline.length]))))) {
       errors.push('A scoring route crosses the board outline.');
@@ -2398,11 +2552,11 @@ JITS.preview = (() => {
     '<filter id="board-shadow" x="-.15" y="-.3" width="1.35" height="1.7"><feDropShadow dx="0" dy="3.4" stdDeviation="4" flood-opacity=".65"/></filter>' +
     '<marker id="guide-tip" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 6 3 0 6z" fill="#f6b679"/></marker></defs>';
 
-  function controller(svg, zoomLabel, hoverLabel, selectBoundary, commitArea) {
+  function controller(svg, zoomLabel, hoverLabel, selectBoundary, commitArea, commitTrack) {
     const flags = {grid:true,rulers:true,dimensions:true};
     const visible = new Set(JITS.manufacture.layers.map(([id]) => id));
     let drawing = {}, mode = 'finished', zoom = 1, shift = {x:0,y:0}, frame, basePixel, drag, updatePending = false;
-    let scene = null, selection;
+    let scene = null, selection, trackDrag, trackCenter, draft;
 
     function sceneMarkup() {
       const {data,settings,imported,groups} = drawing;
@@ -2427,8 +2581,8 @@ JITS.preview = (() => {
         '" fill="url(#grain)" fill-rule="evenodd"/>' : '';
       const outlined = mode === 'validation' ? '#f1a182' : '#7b6250';
       const holeIndexes = new Map(layout.holes.map((hole,index) => [hole,index]));
-      const entities = JITS.manufacture.layers.filter(([id]) => visible.has(id)).map(([id,label,color]) =>
-        groups[id].map(item => {
+      const rendered = JITS.manufacture.layers.filter(([id]) => visible.has(id)).map(([id,label,color]) =>
+        [id,groups[id].map(item => {
           if (item.points) {
             let paint = color;
             let opacity = 1;
@@ -2451,7 +2605,10 @@ JITS.preview = (() => {
             item.lane < 0 ? 'Shared finish · 121' : 'Track '+(item.lane+1)+' · finish 121';
           return '<circle data-hole="'+index+'" data-description="'+title+'" cx="'+n(item.x)+'" cy="'+n(item.y)+'" r="'+n(item.r)+
             '" stroke="'+stroke+'" stroke-width="'+(error ? 2.1 : finished ? 1.4 : 1.1)+'" vector-effect="non-scaling-stroke" fill="'+fill+'"><title>'+title+'</title></circle>';
-        }).join('')).join('');
+        }).join('')]);
+      const fixed = ['outline','cutouts','engraving','counters'];
+      const entities = keepFixed => rendered.filter(([id]) => fixed.includes(id) === keepFixed)
+        .map(([,markup]) => markup).join('');
       let guides = '';
       if (mode === 'route' && layout.stations.length) {
         guides += layout.routes.map((points,lane) => '<path d="'+path(points,false)+'" fill="none" stroke="'+settings.colors[lane]+
@@ -2471,7 +2628,7 @@ JITS.preview = (() => {
       if (mode === 'validation' && !layout.stations.length) {
         guides += layout.lanes.map(lane => '<path d="'+path(lane,!layout.open)+'" fill="none" stroke="#f1a182" stroke-dasharray="3 2" stroke-width="1" vector-effect="non-scaling-stroke"/>').join('');
       }
-      return fills+guides+entities;
+      return fills+entities(true)+'<g data-track-geometry>'+guides+entities(false)+'</g>';
     }
 
     function drawingBox() {
@@ -2528,6 +2685,13 @@ JITS.preview = (() => {
         '"/><g fill="#aaa8a1" font-family="Consolas, monospace" font-size="'+n(8*scale)+'">'+labels+'</g>';
     }
 
+    function moveGrip(x,y,scale,attribute,title,color) {
+      return '<g '+attribute+' transform="translate('+n(x)+' '+n(y)+') scale('+scale+')"><title>'+title+'</title>'+
+        '<circle r="13" fill="#172327" stroke="'+color+'" stroke-width="1.25"/>'+
+        '<path d="M-7 0H7M0-7V7M-4-3l-3 3 3 3m8-6 3 3-3 3M-3-4l3-3 3 3m-6 8 3 3 3-3"'+
+        ' fill="none" stroke="'+color+'" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/></g>';
+    }
+
     function areaGuide(scale) {
       const area = selection?.draft || drawing.data?.layout.region;
       if (!area) return '';
@@ -2548,13 +2712,60 @@ JITS.preview = (() => {
         '<rect x="-10" y="-10" width="20" height="20" fill="transparent"/>'+
         '<rect x="-4.5" y="-4.5" width="9" height="9" rx="1.4" fill="#172327" stroke="'+color+'" stroke-width="1.5" pointer-events="none"/></g>').join('');
       const gripY = Math.min(width,height) < 45*scale ? y-15*scale : cy;
-      const grip = '<g data-area-handle="move" transform="'+origin(cx,gripY)+'"><title>Move track area</title>'+
-        '<circle r="13" fill="#172327" stroke="'+color+'" stroke-width="1.25"/>'+
-        '<path d="M-7 0H7M0-7V7M-4-3l-3 3 3 3m8-6 3 3-3 3M-3-4l3-3 3 3m-6 8 3 3 3-3"'+
-        ' fill="none" stroke="'+color+'" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/></g>';
+      const grip = moveGrip(cx,gripY,scale,'data-area-handle="move"','Move track area',color);
       const edgeGrip = '<rect data-area-handle="move"'+rectangle+
         ' fill="none" stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="stroke"><title>Move track area</title></rect>';
       return guide+edgeGrip+resize+grip;
+    }
+
+    function customBand(guide,error) {
+      if (!guide.length) return '';
+      const color = error ? '#ff927d' : '#77c5d9';
+      const width = JITS.customPath.bandWidth(drawing.settings);
+      const route = path(guide,false);
+      return '<g pointer-events="none"><path data-custom-band d="'+route+'" fill="none" stroke="'+color+
+        '" stroke-width="'+width+'" stroke-opacity=".27" stroke-linecap="butt" stroke-linejoin="round"/>'+
+        '<path d="'+route+'" fill="none" stroke="'+color+
+        '" stroke-width="1.5" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/></g>';
+    }
+
+    function pathNodes(points,selected,scale) {
+      const control = points.length > 1 ? '<path data-custom-control d="'+path(points,false)+
+        '" fill="none" stroke="#a7b9be" stroke-width="1" stroke-opacity=".62" vector-effect="non-scaling-stroke"/>' : '';
+      const hover = draft.target?.kind === 'segment' && !draft.gesture ?
+        '<path d="'+path(points.slice(draft.target.index,draft.target.index+2),false)+
+        '" fill="none" stroke="#f2af84" stroke-width="2" vector-effect="non-scaling-stroke"/>' : '';
+      const nodes = points.map((p,i) => {
+        const active = i === selected;
+        return '<circle data-custom-point="'+i+'"'+(active ? ' data-node-selected' : '')+
+          ' cx="'+n(p.x)+'" cy="'+n(p.y)+'" r="'+(scale*(active ? 5 : 3.8))+
+          '" stroke="'+(active ? '#ffc29c' : '#77c5d9')+'" stroke-width="1.5" vector-effect="non-scaling-stroke"'+
+          ' fill="'+(active ? '#d07949' : '#172327')+'"><title>Node '+(i+1)+'</title></circle>';
+      }).join('');
+      return '<g pointer-events="none">'+control+hover+nodes+'</g>';
+    }
+
+    function customGuide(scale) {
+      const result = drawing.data?.layout;
+      if (!draft) {
+        return result?.customGuide?.length && !result.holes.length ?
+          customBand(result.customGuide,true) : '';
+      }
+      const active = draft.gesture;
+      const editingNode = active && ['node','segment'].includes(active.kind);
+      const changed = editingNode ? pathEditAt(draft.hover || active.start) : null;
+      const nodes = changed?.points || draft.points;
+      const selected = changed?.selected ?? draft.selected;
+      const candidate = [...nodes];
+      if (!candidate.length && active?.kind === 'append') candidate.push(clampPoint(active.start));
+      const extend = !editingNode && (active || (draft.extend && draft.selected === -1 && !draft.target));
+      if (extend && candidate.length && draft.hover && distance(candidate.at(-1),draft.hover) >= scale*2) {
+        candidate.push(clampPoint(draft.hover));
+      }
+      const {guide,available,error} = JITS.customPath.build(candidate,drawing.settings);
+      draft.progress({count:draft.points.length,selected:draft.selected,canUndo:!!draft.history.length,
+        available,error,required:result.required});
+      return customBand(guide,error)+pathNodes(nodes,selected,scale);
     }
 
     function render() {
@@ -2567,7 +2778,11 @@ JITS.preview = (() => {
       frame = {x:box.x+(box.width-width)/2+shift.x,y:box.y+(box.height-height)/2+shift.y,width,height};
       svg.setAttribute('viewBox',[frame.x,frame.y,width,height].join(' '));
       if (!scene) scene = sceneMarkup() || ' ';
-      svg.innerHTML = defs+coordinateGrid(frame,scale)+scene+areaGuide(scale)+dimensions(box,scale);
+      const {x:dx,y:dy} = trackDrag?.delta || {x:0,y:0};
+      const grip = trackCenter && !draft ? moveGrip(trackCenter.x+dx,trackCenter.y+dy,scale,
+        'data-track-move','Move scoring track','#77c5d9') : '';
+      svg.innerHTML = defs+coordinateGrid(frame,scale)+scene+areaGuide(scale)+customGuide(scale)+dimensions(box,scale)+grip;
+      if (trackDrag) svg.querySelector('[data-track-geometry]')?.setAttribute('transform','translate('+dx+' '+dy+')');
       zoomLabel.value = Math.round(zoom*100)+'%';
     }
 
@@ -2599,10 +2814,13 @@ JITS.preview = (() => {
       return new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
     }
 
-    function selectionPoint(event) {
+    function clampPoint(p) {
       const box = drawing.data.model.box;
-      const p = worldPoint(event);
       return {x:clamp(p.x,box.x,box.right),y:clamp(p.y,box.y,box.bottom)};
+    }
+
+    function selectionPoint(event) {
+      return clampPoint(worldPoint(event));
     }
 
     function selectionBox(event) {
@@ -2634,8 +2852,110 @@ JITS.preview = (() => {
       return true;
     }
 
+    function trackDelta(event) {
+      const {box} = drawing.data.model, point = worldPoint(event);
+      return {
+        x:clamp(point.x-trackDrag.from.x,box.x-trackCenter.x,box.right-trackCenter.x),
+        y:clamp(point.y-trackDrag.from.y,box.y-trackCenter.y,box.bottom-trackCenter.y)
+      };
+    }
+
+    function endTrackDrag(delta) {
+      if (!trackDrag) return false;
+      trackDrag = null;
+      delete svg.dataset.trackDragging;
+      queue();
+      if (delta) commitTrack(delta);
+      return true;
+    }
+
+    function hitPath(point) {
+      const scale = basePixel/zoom;
+      let best, gap = 10*scale;
+      draft.points.forEach((node,index) => {
+        const d = distance(node,point);
+        if (d < gap) {
+          gap = d;
+          best = {kind:'node',index,point:node};
+        }
+      });
+      if (best) return best;
+      gap = 8*scale;
+      for (let i = 0; i < draft.points.length-1; i++) {
+        const a = draft.points[i], b = draft.points[i+1];
+        const dx = b.x-a.x, dy = b.y-a.y, square = dx*dx+dy*dy;
+        if (!square) continue;
+        const t = ((point.x-a.x)*dx+(point.y-a.y)*dy)/square;
+        if (t <= 0 || t >= 1) continue;
+        const p = mix(a,b,t), d = distance(point,p);
+        if (d < gap) {
+          gap = d;
+          best = {kind:'segment',index:i,point:p};
+        }
+      }
+      return best;
+    }
+
+    function pathEditAt(pointer) {
+      const {gesture} = draft;
+      const points = [...draft.points];
+      const gap = Math.max(0.05,2*basePixel/zoom);
+      const room = points.length < JITS.project.maxPathPoints;
+      if (gesture.kind === 'append') {
+        if (!points.length) points.push(clampPoint(gesture.start));
+        const point = clampPoint(pointer);
+        if (room && distance(points.at(-1),point) >= gap) points.push(point);
+        return {points,selected:-1};
+      }
+      const {kind,index,point,start} = gesture;
+      const changed = distance(pointer,start) >= gap;
+      const next = changed ? clampPoint({x:point.x+pointer.x-start.x,y:point.y+pointer.y-start.y}) : point;
+      if (kind === 'node') {
+        points[index] = next;
+        return {points,selected:index};
+      }
+      if (!room) return {points,selected:draft.selected};
+      points.splice(index+1,0,next);
+      return {points,selected:index+1};
+    }
+
+    function applyPathEdit({points,selected}) {
+      if (points.length !== draft.points.length || points.some((p,i) => distance(p,draft.points[i]) > 1e-7)) {
+        draft.history.push({points:draft.points,selected:draft.selected});
+        if (draft.history.length > 120) draft.history.shift();
+        draft.points = points;
+      }
+      draft.selected = selected;
+      draft.hover = draft.target = null;
+      delete svg.dataset.pathTarget;
+      queue();
+    }
+
+    function endPath(points) {
+      if (!draft) return false;
+      const finish = draft.done;
+      draft = null;
+      svg.classList.remove('drawing-path');
+      delete svg.dataset.pathTarget;
+      queue();
+      finish(points);
+      return true;
+    }
+
     svg.addEventListener('pointerdown',event => {
       if (event.button !== 0) return;
+      if (draft) {
+        event.preventDefault();
+        svg.focus({preventScroll:true});
+        const start = worldPoint(event), target = hitPath(start);
+        draft.gesture = {...(target || {kind:'append'}),start};
+        if (target?.kind === 'node') draft.selected = target.index;
+        draft.hover = start;
+        if (target) svg.dataset.pathTarget = 'drag';
+        svg.setPointerCapture(event.pointerId);
+        queue();
+        return;
+      }
       if (selection) {
         selection.start = selectionPoint(event);
         selection.draft = selectionBox(event);
@@ -2654,12 +2974,30 @@ JITS.preview = (() => {
         queue();
         return;
       }
+      if (trackCenter && event.target.closest('[data-track-move], [data-track-geometry] [data-hole]')) {
+        event.preventDefault();
+        trackDrag = {from:worldPoint(event),screenX:event.clientX,screenY:event.clientY};
+        svg.dataset.trackDragging = 'true';
+        svg.setPointerCapture(event.pointerId);
+        return;
+      }
       drag = {x:event.clientX,y:event.clientY,shift:{...shift},boundary:event.target.dataset?.boundary};
       svg.setPointerCapture(event.pointerId);
       svg.classList.add('dragging');
     });
     svg.addEventListener('pointermove',event => {
-      if (selection?.start) {
+      if (draft) {
+        draft.hover = worldPoint(event);
+        if (!draft.gesture) {
+          draft.target = hitPath(draft.hover);
+          if (draft.target) svg.dataset.pathTarget = draft.target.kind;
+          else delete svg.dataset.pathTarget;
+        }
+        queue();
+      } else if (trackDrag) {
+        trackDrag.delta = trackDelta(event);
+        queue();
+      } else if (selection?.start) {
         selection.draft = selectionBox(event);
         queue();
       } else if (drag) {
@@ -2673,6 +3011,17 @@ JITS.preview = (() => {
     });
     const stop = () => { drag = null; svg.classList.remove('dragging'); };
     svg.addEventListener('pointerup',event => {
+      if (draft?.gesture) {
+        const edit = pathEditAt(worldPoint(event));
+        draft.gesture = null;
+        applyPathEdit(edit);
+        return;
+      }
+      if (trackDrag) {
+        const moved = Math.hypot(event.clientX-trackDrag.screenX,event.clientY-trackDrag.screenY) >= 2;
+        endTrackDrag(moved ? trackDelta(event) : null);
+        return;
+      }
       if (selection?.start) {
         const area = selectionBox(event);
         const box = drawing.data.model.box;
@@ -2692,18 +3041,65 @@ JITS.preview = (() => {
     });
     svg.addEventListener('lostpointercapture',() => {
       stop();
+      endTrackDrag(null);
       if (selection?.start) endSelection(null);
+      if (draft?.gesture) {
+        draft.gesture = draft.hover = draft.target = null;
+        delete svg.dataset.pathTarget;
+        queue();
+      }
     });
-    svg.addEventListener('pointerleave',() => { hoverLabel.value = ''; });
+    svg.addEventListener('pointerleave',() => {
+      hoverLabel.value = '';
+      if (draft && !draft.gesture) {
+        draft.hover = draft.target = null;
+        delete svg.dataset.pathTarget;
+        queue();
+      }
+    });
     new ResizeObserver(queue).observe(svg);
 
     return {
-      draw(next, reset = false) { drawing = next; scene = null; if (reset) this.fit(); else queue(); },
+      draw(next, reset = false) {
+        const boardChanged = ['shape','source','boundary','width','height','radius','mirrorX','mirrorY','rotation']
+          .some(key => drawing.settings?.[key] !== next.settings[key]);
+        drawing = next;
+        if (draft && (boardChanged || reset || next.settings.layout !== 'custom' || !next.data.model)) endPath(null);
+        scene = null;
+        const holes = next.settings.layout === 'area' ? [] : next.data.layout.holes.filter(hole => hole.kind !== 'counters');
+        const box = holes.length ? bounds(holes) : null;
+        trackCenter = box && {x:box.x+box.width/2,y:box.y+box.height/2};
+        svg.classList.toggle('movable-track',!!trackCenter);
+        if (reset) this.fit();
+        else queue();
+      },
       mode(next) { mode = next; scene = null; queue(); },
       toggle(item) { flags[item] = !flags[item]; queue(); return flags[item]; },
       layer(id,show) { if (show) visible.add(id); else visible.delete(id); scene = null; queue(); },
       selectArea(done) { selection = {done}; svg.classList.add('selecting-area'); },
       cancelArea() { return endSelection(null); },
+      cancelPlacement() { return endTrackDrag(null) || endSelection(null); },
+      startPath(points,progress,done) {
+        draft = {points:[...points],selected:-1,history:[],extend:!points.length,progress,done};
+        svg.classList.add('drawing-path');
+        queue();
+      },
+      pathActive() { return !!draft; },
+      undoPathEdit() {
+        if (!draft || !draft.history.length) return false;
+        const previous = draft.history.pop();
+        Object.assign(draft,previous,{hover:null,target:null,gesture:null});
+        delete svg.dataset.pathTarget;
+        queue();
+        return true;
+      },
+      deletePathPoint() {
+        if (!draft || draft.selected < 0) return false;
+        applyPathEdit({points:draft.points.filter((_,i) => i !== draft.selected),selected:-1});
+        return true;
+      },
+      finishPath() { return draft?.points.length >= 2 && endPath(draft.points); },
+      cancelPath() { return endPath(null); },
       fit() { zoom = 1; shift = {x:0,y:0}; queue(); },
       zoomBy
     };
@@ -2729,7 +3125,7 @@ JITS.preview = (() => {
   const preview = JITS.preview.controller($('view'),$('zoom-value'),$('hole-info'),id => {
     $('boundaries').value = id;
     $('boundaries').dispatchEvent(new Event('change',{bubbles:true}));
-  },setCustomArea);
+  },setCustomArea,moveTrack);
   const shapes = [
     ['rounded','Rounded rectangle','<rect x="3" y="5" width="22" height="14" rx="5"/>'],
     ['rectangle','Rectangle','<rect x="3" y="5" width="22" height="14"/>'],
@@ -2833,6 +3229,13 @@ JITS.preview = (() => {
     form.elements.clockwise.options[0].text = closed ? 'Clockwise' : 'Forward';
     form.elements.clockwise.options[1].text = closed ? 'Counterclockwise' : 'Reverse';
     const area = settings.layout === 'area', custom = settings.areaMode === 'custom';
+    $('track-placement').hidden = area || settings.layout === 'custom';
+    $('path-settings').hidden = settings.layout !== 'custom';
+    $('draw-path').disabled = $('edit-path').disabled = !result.model;
+    $('draw-path').textContent = settings.customPath.length ? 'Redraw path' : 'Draw path';
+    $('edit-path').hidden = !settings.customPath.length;
+    if (!preview.pathActive()) paintPathControls();
+    $('reset-track').disabled = !settings.trackX && !settings.trackY;
     $('area-settings').hidden = !area;
     $('area-values').hidden = !custom;
     $('draw-area').disabled = !result.model;
@@ -2874,6 +3277,7 @@ JITS.preview = (() => {
     const {layout,validation,model} = result;
     const total = layout.holes.length, {valid,counts} = validation;
     const badge = $('validation-badge');
+    badge.classList.remove('draft');
     badge.classList.toggle('bad',!valid);
     badge.innerHTML = icon(valid ? 'check' : 'help')+(valid ? 'Layout valid' : 'Layout needs attention');
     const rows = [
@@ -2884,6 +3288,7 @@ JITS.preview = (() => {
     ];
     $('measurements').replaceChildren(...rows.flatMap(([label,value]) =>
       [element('dt',label,label === 'Total holes' ? 'total' : ''),element('dd',String(value),label === 'Total holes' ? 'total' : '')]));
+    $('measurements').hidden = false;
     const warnings = [...validation.warnings];
     if (groups.endpointOmitted) warnings.push('A start or finish label did not fit. Verify those positions in the scoring view.');
     $('diagnostics').replaceChildren(...validation.errors.map(message => element('li',message,'error')),
@@ -2894,6 +3299,7 @@ JITS.preview = (() => {
       input.closest('label').classList.toggle('empty',!group.length);
     });
     $('status-valid').classList.toggle('bad',!valid);
+    $('status-valid').classList.remove('draft');
     $('status-valid').textContent = valid ? '● Validated' : '● Export blocked';
     const box = model?.box || settings;
     $('status-size').textContent = ordinary(project.toUnit(box.width,unit()),3)+' × '+display(box.height);
@@ -2917,7 +3323,7 @@ JITS.preview = (() => {
   }
 
   function update(reset = false) {
-    preview.cancelArea();
+    preview.cancelPlacement();
     const next = generate(settings);
     result = next.output;
     imported = next.data;
@@ -3084,6 +3490,69 @@ JITS.preview = (() => {
     commit({...settings,areaMode:'custom',areaX,areaY,areaWidth,areaHeight});
   }
 
+  function moveTrack(delta) {
+    if (settings.layout === 'custom') {
+      const model = result.model;
+      const moved = JITS.customPath.boardPoints(settings.customPath,model)
+        .map(p => ({x:p.x+delta.x,y:p.y+delta.y}));
+      commit({...settings,customPath:JITS.customPath.projectPoints(moved,model)});
+      return;
+    }
+    const span = project.ranges.trackX[1];
+    const offset = value => Math.max(-span,Math.min(span,Number(value.toFixed(4))));
+    commit({...settings,trackX:offset(settings.trackX+delta.x),trackY:offset(settings.trackY+delta.y)});
+  }
+
+  function paintPathControls(progress) {
+    $('path-idle').hidden = !!progress;
+    $('path-editing').hidden = !progress;
+    $('finish-path').disabled = !(progress?.count >= 2);
+    $('undo-path').disabled = !progress?.canUndo;
+    $('delete-path-point').disabled = !(progress?.selected >= 0);
+    $('path-help').textContent = progress && progress.count >= 2 ?
+      'Drag a node to move it. Click a control line to insert one, or click empty space to extend the path.' :
+      'Drag the first segment, then click each turn. Use Finish path or press Enter.';
+    const width = display(JITS.customPath.bandWidth(settings));
+    const length = progress?.available ?? result.layout.available;
+    const required = progress?.required ?? result.layout.required;
+    $('path-metrics').textContent = 'Lane width '+width+(length > 0 ?
+      ' · Path '+display(length)+' / '+display(required) : '')+
+      (progress?.error ? ' · '+progress.error : '');
+    if (!progress) return;
+    const badge = $('validation-badge');
+    if (!badge.classList.contains('draft')) {
+      badge.classList.remove('bad');
+      badge.classList.add('draft');
+      badge.innerHTML = icon('fit')+'Drawing custom path';
+      $('diagnostics').replaceChildren(element('li','Finish the path to place and validate the peg holes.'));
+      $('measurements').hidden = true;
+      const status = $('status-valid');
+      status.classList.remove('bad');
+      status.classList.add('draft');
+      status.textContent = '● Drawing path';
+      $('status-holes').textContent = 'Draft';
+      $('export-svg').disabled = $('export-dxf').disabled = true;
+    }
+  }
+
+  function editCustomPath(reuse) {
+    if (!result.model) return;
+    $('notice').hidden = true;
+    const points = reuse ? JITS.customPath.boardPoints(settings.customPath,result.model) : [];
+    paintPathControls({count:points.length,available:0});
+    preview.startPath(points,paintPathControls,finished => {
+      if (!finished) {
+        paintPathControls();
+        paintInspector();
+        return;
+      }
+      const customPath = JITS.customPath.projectPoints(finished,result.model);
+      commit({...settings,customPath});
+      notify(result.validation.valid ? 'Custom path generated.' : 'Path saved. Check the inspector or edit the waypoints.');
+    });
+    $('view').focus({preventScroll:true});
+  }
+
   function drawArea() {
     const button = $('draw-area');
     if (button.getAttribute('aria-pressed') === 'true') {
@@ -3151,7 +3620,7 @@ JITS.preview = (() => {
     dialog('Cribbage board help',[
       element('p','Choose a built-in shape, import an SVG, or trace a raster silhouette. For multiple outlines, select the outside boundary and assign any internal cutouts.'),
       element('p','Each lane has two starting holes, 24 groups of five scores, and a path to point 121. DS marks the gap after 60 and S marks the gap after 90.'),
-      element('p','Choose a track route under Scoring layout. Area packs the track into the center or a rectangle you draw. Scoring pattern controls the spacing.'),
+      element('p','Choose a track route under Scoring layout. Custom path follows a line you draw on the board. Scoring pattern controls the spacing.'),
       element('p','The hole center pitch includes the diameter. Minimum material web and edge clearance apply to the hole walls. Auto Fit offers tested proposals for you to apply.'),
       element('p','Preview layers affect the screen only. Manufacturing exports include all enabled geometry. Set blind drilling depth in your CAM software.'),
       rules
@@ -3179,6 +3648,14 @@ JITS.preview = (() => {
     if (safety.pitch < spacing) safety.pitch = spacing+.02;
     if (safety.lanePitch < spacing) safety.lanePitch = spacing+.02;
     if (offer(safety)) return options;
+    if (initial.layout !== 'area' && (initial.trackX || initial.trackY)) {
+      const axis = Math.max(Math.abs(initial.trackX),Math.abs(initial.trackY));
+      const diagonal = Math.hypot(initial.trackX,initial.trackY);
+      for (const room of [axis,diagonal]) {
+        const trackInset = Math.max(safety.trackInset,room+0.05);
+        if (trackInset <= project.ranges.trackInset[1] && offer({...safety,trackInset})) return options;
+      }
+    }
     function fitInside(candidate,output) {
       if (output.validation.valid) return candidate;
       return output.model && JITS.validation.fitArea(candidate,output.model,output.layout.region);
@@ -3224,6 +3701,14 @@ JITS.preview = (() => {
   }
 
   function autoFit() {
+    if (preview.pathActive()) {
+      dialog('Auto Fit',[element('p','Finish the path before running Auto Fit.')]);
+      return;
+    }
+    if (settings.layout === 'custom' && settings.customPath.length < 2) {
+      dialog('Auto Fit',[element('p','Draw a custom path before running Auto Fit.')]);
+      return;
+    }
     if (result.validation.valid) {
       dialog('Auto Fit',[element('p','The current board already passes validation.'),
         element('p','Available path '+display(result.layout.available)+' · Required '+display(result.layout.required))]);
@@ -3240,7 +3725,7 @@ JITS.preview = (() => {
         [element('p',result.validation.errors[0])] : [];
       const names = {width:'Width',height:'Height',radius:'Corner radius',pitch:'Hole pitch',lanePitch:'Track pitch',
         groupExtra:'Group gap',tracks:'Tracks',depth:'Hole depth',areaX:'Area left',areaY:'Area top',
-        areaWidth:'Area width',areaHeight:'Area height'};
+        areaWidth:'Area width',areaHeight:'Area height',trackInset:'Track inset'};
       const results = proposals();
       const options = results.map(({next,changed}) => {
         const place = changed.includes('areaMode') || changed.some(key => areaFields.includes(key));
@@ -3320,8 +3805,23 @@ JITS.preview = (() => {
   });
   form.addEventListener('submit',event => event.preventDefault());
   $('draw-area').addEventListener('click',drawArea);
+  $('draw-path').addEventListener('click',() => editCustomPath(false));
+  $('edit-path').addEventListener('click',() => editCustomPath(true));
+  $('undo-path').addEventListener('click',() => preview.undoPathEdit());
+  $('delete-path-point').addEventListener('click',() => preview.deletePathPoint());
+  $('finish-path').addEventListener('click',() => preview.finishPath());
+  $('cancel-path').addEventListener('click',() => preview.cancelPath());
+  $('reset-track').addEventListener('click',() => commit({...settings,trackX:0,trackY:0}));
   document.addEventListener('keydown',event => {
-    if (event.key === 'Escape' && !$('dialog').open && preview.cancelArea()) event.preventDefault();
+    if ($('dialog').open) return;
+    if (event.key === 'Escape' && (preview.cancelPath() || preview.cancelPlacement())) event.preventDefault();
+    if (preview.pathActive() && !['INPUT','SELECT','TEXTAREA','BUTTON'].includes(event.target.tagName)) {
+      if (event.key === 'Enter' && preview.finishPath()) event.preventDefault();
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (!preview.deletePathPoint() && event.key === 'Backspace') preview.undoPathEdit();
+        event.preventDefault();
+      }
+    }
   });
   form.elements.start.addEventListener('input',event => { $('start-value').value = event.target.value+'%'; });
   document.querySelectorAll('[data-import]').forEach(button => button.addEventListener('click',() => $('shape-file').click()));
@@ -3370,7 +3870,10 @@ JITS.preview = (() => {
     const key = event.key.toLowerCase();
     if (key === 's' && !$('dialog').open) { event.preventDefault(); if (event.shiftKey) saveAs(); else saveProject(); }
     else if (['z','y'].includes(key) && !['INPUT','TEXTAREA'].includes(event.target.tagName) && !$('dialog').open) {
-      event.preventDefault(); jump(key === 'y' || event.shiftKey ? 1 : -1);
+      event.preventDefault();
+      if (preview.pathActive()) {
+        if (key === 'z' && !event.shiftKey) preview.undoPathEdit();
+      } else jump(key === 'y' || event.shiftKey ? 1 : -1);
     }
   });
   document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click',() => {
@@ -3386,6 +3889,10 @@ JITS.preview = (() => {
   $('fit-view').addEventListener('click',() => preview.fit());
   $('fit-suggestions').addEventListener('click',autoFit);
   $('generate').addEventListener('click',() => {
+    if (preview.pathActive()) {
+      if (!preview.finishPath()) notify('Add at least two points to the path.');
+      return;
+    }
     update();
     notify(result.validation.valid ? 'Board generated and validated.' : 'See layout validation for the items to resolve.');
   });
