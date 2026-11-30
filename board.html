@@ -130,6 +130,11 @@ label.check { display: flex; align-items: center; gap: 6px; min-height: 28px; fo
 .canvas #view { position: absolute; width: 100%; height: 100%; inset: 0; touch-action: none; cursor: grab; }
 .canvas #view.dragging { cursor: grabbing; }
 .canvas #view.selecting-area { cursor: crosshair; }
+#view [data-area-handle="move"], #view[data-area-drag="move"] { cursor: move; }
+#view [data-area-handle="n"], #view [data-area-handle="s"], #view[data-area-drag="n"], #view[data-area-drag="s"] { cursor: ns-resize; }
+#view [data-area-handle="e"], #view [data-area-handle="w"], #view[data-area-drag="e"], #view[data-area-drag="w"] { cursor: ew-resize; }
+#view [data-area-handle="nw"], #view [data-area-handle="se"], #view[data-area-drag="nw"], #view[data-area-drag="se"] { cursor: nwse-resize; }
+#view [data-area-handle="ne"], #view [data-area-handle="sw"], #view[data-area-drag="ne"], #view[data-area-drag="sw"] { cursor: nesw-resize; }
 #view .candidate { cursor: pointer; }
 #view .candidate:hover { stroke: #ffd0ad; stroke-width: 3; }
 .canvas-controls, .zoom-tools, .legend { position: absolute; display: flex; gap: 4px; z-index: 1; }
@@ -448,7 +453,7 @@ JITS.rules = (() => {
 </script>
   <script>
 JITS.project = (() => {
-  const VERSION = '0.1.8';
+  const VERSION = '0.1.11';
   const SCHEMA = 1;
   const DEFAULTS = Object.freeze({
     shape: 'rounded', width: 320, height: 160, radius: 28, aspect: true,
@@ -1066,7 +1071,7 @@ JITS.geometry = (() => {
     return assemble(settings,model,result,plan.stations,station,at.slice(0,-1).map(s => wrap(direction*(s-start))));
   }
 
-  function interior(settings,model,check) {
+  function interior(settings,model,check,fitOnly) {
     const {pitch,groupExtra,pattern} = settings;
     const closed = closedLayout(settings.layout);
     const candidates = JITS.interiorRoutes[settings.layout](settings,model);
@@ -1077,10 +1082,11 @@ JITS.geometry = (() => {
     }
     let invalidCandidate, leastInvalid = Infinity;
     for (const {lanes,region} of candidates) {
-      if (crossing([...lanes,model.outline,...model.cutouts],false,closed ? 0 : lanes.length) ||
-        lanes.some(lane => !contains(lane[0],model.outline) || model.cutouts.some(cutout => contains(lane[0],cutout)))) continue;
       const metric = routeMetric(lanes,closed);
       const available = metric.at(-1);
+      if (available+EPS < required && (fitOnly || available <= best.available)) continue;
+      if (crossing([...lanes,model.outline,...model.cutouts],false,closed ? 0 : lanes.length) ||
+        lanes.some(lane => !contains(lane[0],model.outline) || model.cutouts.some(cutout => contains(lane[0],cutout)))) continue;
       if (available > best.available) Object.assign(best,{available,lanes,region});
       if (available+EPS < required) continue;
       const candidate = Object.assign(emptyLayout(required,!closed),{lanes,available,region});
@@ -1105,8 +1111,8 @@ JITS.geometry = (() => {
   }
 
   const strategies = {perimeter,zigzag:interior,serpentine:interior,loop:interior,coil:interior,area:interior};
-  function layout(settings,model,check) {
-    return strategies[settings.layout](settings,model,check);
+  function layout(settings,model,check,fitOnly = false) {
+    return strategies[settings.layout](settings,model,check,fitOnly);
   }
 
   return {EPS, area, bounds, clean, crossing, contains, intersects, distance, edgeDistance,
@@ -1186,6 +1192,7 @@ JITS.interiorRoutes = (() => {
     [0.12,0.075],[0.12,0.12],[0.17,0.12],[0.17,0.17],[0.225,0.14],[0.225,0.225]];
   const clearance = (settings,model) => settings.edge+settings.diameter/2+model.machiningTolerance+0.015;
   const innerRadius = settings => Math.max(settings.pitch*0.83,(settings.diameter+settings.web)*0.85,3);
+  const areaMargin = settings => settings.diameter/2+(settings.tracks-1)*settings.lanePitch/2+0.015;
 
   function orient(lanes,point,transpose,forward) {
     return lanes.map(lane => {
@@ -1242,12 +1249,23 @@ JITS.interiorRoutes = (() => {
         x:box.x+box.width*(1-fraction)/2,y:box.y+box.height*(1-fraction)/2,
         width:box.width*fraction,height:box.height*fraction
       }));
-    const margin = settings.diameter/2+(settings.tracks-1)*settings.lanePitch/2+0.015;
+    const margin = areaMargin(settings);
     for (const region of regions) {
       const frame = {...region,point:(x,y) => ({x:x+region.x,y:y+region.y})};
       const search = settings.areaMode === 'custom' ? offsets : [[0,0],[0.045,0],[0,0.045],[0.07,0.07]];
       for (const lanes of sweepCandidates(settings,frame,margin,search)) yield {lanes,region};
     }
+  }
+
+  function areaLengthBound(settings,width,height) {
+    const margin = areaMargin(settings), minimum = (settings.tracks-1)*settings.lanePitch/2+innerRadius(settings);
+    const w = width-2*margin, h = height-2*margin;
+    if (Math.min(w,h) <= 2*minimum) return 0;
+    function rawSweep(run,rise) {
+      const passes = Math.min(10,Math.floor(1+(rise*0.49+EPS)/minimum));
+      return passes >= 3 ? passes*run+rise : 0;
+    }
+    return Math.max(rawSweep(w,h),rawSweep(h,w));
   }
 
   function* coilCandidates(settings,model) {
@@ -1323,7 +1341,149 @@ JITS.interiorRoutes = (() => {
   }
 
   return {zigzag:openCandidates,serpentine:openCandidates,loop:loopCandidates,coil:coilCandidates,
-    area:areaCandidates,customRegion};
+    area:areaCandidates,customRegion,areaLengthBound};
+})();
+
+</script>
+  <script>
+JITS.areaFit = (() => {
+  const {stockDistance,layout} = JITS.geometry;
+  const {areaLengthBound} = JITS.interiorRoutes;
+  const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
+
+  function* nearby(settings,box,currentRegion) {
+    const custom = settings.areaMode === 'custom' || !currentRegion;
+    const width = custom ? settings.areaWidth : 100*currentRegion.width/box.width;
+    const height = custom ? settings.areaHeight : 100*currentRegion.height/box.height;
+    const x = custom ? settings.areaX : 100*(currentRegion.x-box.x)/box.width;
+    const y = custom ? settings.areaY : 100*(currentRegion.y-box.y)/box.height;
+    const directions = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+    for (const step of [2.5,5,9,14,21]) {
+      for (const [dx,dy] of directions) {
+        yield {x:clamp(x+dx*step,0,100-width),y:clamp(y+dy*step,0,100-height),width,height};
+      }
+    }
+    for (const gain of [1.16,1.32,1.58,2]) {
+      const w = Math.min(100,width*gain), h = Math.min(100,height*gain);
+      yield {x:clamp(x+(width-w)/2,0,100-w),y:clamp(y+(height-h)/2,0,100-h),width:w,height:h};
+    }
+  }
+
+  function fitsRegion(settings,model,region,required) {
+    return areaLengthBound(settings,model.box.width*region.width/100,model.box.height*region.height/100) >= required-1e-7;
+  }
+
+  function clearRectangles(settings,model,required) {
+    const {box} = model;
+    const columns = 52, rows = clamp(Math.round(columns*box.height/box.width),20,52);
+    const cellWidth = box.width/columns, cellHeight = box.height/rows;
+    function expand(region,horizontal,vertical) {
+      const dx = 100*horizontal/columns, dy = 100*vertical/rows;
+      const x = Math.max(0,region.x-dx), y = Math.max(0,region.y-dy);
+      const right = Math.min(100,region.x+region.width+dx);
+      const bottom = Math.min(100,region.y+region.height+dy);
+      return {x,y,width:right-x,height:bottom-y};
+    }
+    const usable = Array.from({length:rows},(_,y) => Array.from({length:columns},(_,x) =>
+      stockDistance({x:box.x+(x+0.5)*cellWidth,y:box.y+(y+0.5)*cellHeight},model) >=
+        settings.edge+model.machiningTolerance));
+    const matches = [];
+    for (let top = 0; top < rows; top++) {
+      const run = new Uint8Array(columns).fill(1);
+      for (let bottom = top; bottom < rows; bottom++) {
+        let start = -1;
+        for (let x = 0; x <= columns; x++) {
+          if (x < columns && !usable[bottom][x]) run[x] = 0;
+          if (run[x]) {
+            if (start < 0) start = x;
+          } else if (start >= 0) {
+            const region = {x:100*start/columns,y:100*top/rows,
+              width:100*(x-start)/columns,height:100*(bottom-top+1)/rows};
+            if (fitsRegion(settings,model,expand(region,2,1),required)) matches.push(region);
+            start = -1;
+          }
+        }
+      }
+    }
+    matches.sort((a,b) => b.width*b.height-a.width*a.height);
+    const distinct = [];
+    for (const region of matches) {
+      if (distinct.length === 20) break;
+      if (distinct.some(other => similar(other,region))) continue;
+      distinct.push(region);
+    }
+    // A rectangular grid window is conservative around sloping edges.
+    // Rounded turns can sometimes use more of that space. Verify each
+    // expanded window against the real outline and cutouts before offering it.
+    const padding = [[1,0.5],[1.5,0.5],[2,0.5],[1,1],[2,1]];
+    return distinct.flatMap((region,i) => i < 6 ?
+      [region,...padding.map(([x,y]) => expand(region,x,y))] : [region]);
+  }
+
+  function similar(a,b) {
+    const w = Math.max(0,Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x));
+    const h = Math.max(0,Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y));
+    const shared = w*h;
+    return shared/(a.width*a.height+b.width*b.height-shared) > 0.86;
+  }
+
+  function find(settings,model,required,currentRegion,check) {
+    const seen = new Set();
+    if (!fitsRegion(settings,model,{width:100,height:100},required)) return null;
+    function tryRegion(region) {
+      const round = value => Number(value.toFixed(5));
+      const areaX = round(clamp(region.x,0,99)), areaY = round(clamp(region.y,0,99));
+      const areaWidth = Math.min(round(region.width),100-areaX), areaHeight = Math.min(round(region.height),100-areaY);
+      const key = [areaX,areaY,areaWidth,areaHeight].join('/');
+      if (areaWidth < 1 || areaHeight < 1 || seen.has(key) ||
+        !fitsRegion(settings,model,{width:areaWidth,height:areaHeight},required)) return null;
+      seen.add(key);
+      const next = {...settings,areaMode:'custom',areaX,areaY,areaWidth,areaHeight};
+      const validate = result => check(next,model,result);
+      const result = layout(next,model,validate,true);
+      return validate(result).valid ? next : null;
+    }
+    for (const region of nearby(settings,model.box,currentRegion)) {
+      const found = tryRegion(region);
+      if (found) return found;
+    }
+    for (const region of clearRectangles(settings,model,required)) {
+      const found = tryRegion(region);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function resize(settings,box,required,evaluate) {
+    const maxWidth = Math.floor(Math.min(20000,20000*settings.width/settings.height));
+    let low = settings.width, high = Math.min(maxWidth,Math.ceil(low*1.035));
+    let fit = null;
+    function test(width) {
+      const scale = width/settings.width;
+      if (areaLengthBound(settings,box.width*scale,box.height*scale) < required) return null;
+      return evaluate({...settings,width,height:settings.shape === 'circle' ? width : settings.height*scale});
+    }
+    while (high > low) {
+      fit = test(high);
+      if (fit) break;
+      low = high;
+      const span = high/settings.width;
+      const tooShort = areaLengthBound(settings,box.width*span,box.height*span) < required;
+      high = Math.min(maxWidth,Math.max(high+1,Math.ceil(high*(tooShort ? 1.28 : 1.12))));
+    }
+    if (!fit) return null;
+    for (let i = 0; i < 4 && high-low > 1; i++) {
+      const width = Math.max(Math.floor(low)+1,Math.floor((low+high)/2));
+      const smaller = test(width);
+      if (smaller) {
+        high = width;
+        fit = smaller;
+      } else low = width;
+    }
+    return fit;
+  }
+
+  return {find,resize};
 })();
 
 </script>
@@ -1799,7 +1959,12 @@ JITS.validation = (() => {
     }
   }
 
-  return {generate, check};
+  function fitArea(settings,model,currentRegion) {
+    const required = JITS.rules.schedule(settings.pitch,settings.groupExtra,0,settings.pattern,false).minimum;
+    return JITS.areaFit.find(settings,model,required,currentRegion,check);
+  }
+
+  return {generate,check,fitArea};
 })();
 
 
@@ -2233,7 +2398,7 @@ JITS.preview = (() => {
     '<filter id="board-shadow" x="-.15" y="-.3" width="1.35" height="1.7"><feDropShadow dx="0" dy="3.4" stdDeviation="4" flood-opacity=".65"/></filter>' +
     '<marker id="guide-tip" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 6 3 0 6z" fill="#f6b679"/></marker></defs>';
 
-  function controller(svg, zoomLabel, hoverLabel, selectBoundary) {
+  function controller(svg, zoomLabel, hoverLabel, selectBoundary, commitArea) {
     const flags = {grid:true,rulers:true,dimensions:true};
     const visible = new Set(JITS.manufacture.layers.map(([id]) => id));
     let drawing = {}, mode = 'finished', zoom = 1, shift = {x:0,y:0}, frame, basePixel, drag, updatePending = false;
@@ -2363,13 +2528,33 @@ JITS.preview = (() => {
         '"/><g fill="#aaa8a1" font-family="Consolas, monospace" font-size="'+n(8*scale)+'">'+labels+'</g>';
     }
 
-    function areaGuide() {
+    function areaGuide(scale) {
       const area = selection?.draft || drawing.data?.layout.region;
       if (!area) return '';
       const color = selection?.draft ? '#8bd8e9' : '#77c5d9';
-      return '<rect data-track-area x="'+n(area.x)+'" y="'+n(area.y)+'" width="'+n(area.width)+
-        '" height="'+n(area.height)+'" fill="'+(selection?.draft ? '#57b6d024' : 'none')+
+      const {x,y,width,height} = area;
+      const rectangle = ' x="'+n(x)+'" y="'+n(y)+'" width="'+n(width)+'" height="'+n(height)+'"';
+      const guide = '<rect data-track-area'+rectangle+' fill="'+(selection?.draft ? '#57b6d024' : 'none')+
         '" stroke="'+color+'" stroke-width="1.4" stroke-dasharray="7 4" vector-effect="non-scaling-stroke" pointer-events="none"/>';
+      if (selection && !selection.handle) return guide;
+      const right = x+width, bottom = y+height, cx = x+width/2, cy = y+height/2;
+      const corners = [['nw',x,y],['ne',right,y],['sw',x,bottom],['se',right,bottom]];
+      const edges = [];
+      if (width > 48*scale) edges.push(['n',cx,y],['s',cx,bottom]);
+      if (height > 48*scale) edges.push(['w',x,cy],['e',right,cy]);
+      const origin = (px,py) => 'translate('+n(px)+' '+n(py)+') scale('+scale+')';
+      const resize = [...corners,...edges].map(([handle,px,py]) =>
+        '<g data-area-handle="'+handle+'" transform="'+origin(px,py)+'"><title>Resize track area</title>'+
+        '<rect x="-10" y="-10" width="20" height="20" fill="transparent"/>'+
+        '<rect x="-4.5" y="-4.5" width="9" height="9" rx="1.4" fill="#172327" stroke="'+color+'" stroke-width="1.5" pointer-events="none"/></g>').join('');
+      const gripY = Math.min(width,height) < 45*scale ? y-15*scale : cy;
+      const grip = '<g data-area-handle="move" transform="'+origin(cx,gripY)+'"><title>Move track area</title>'+
+        '<circle r="13" fill="#172327" stroke="'+color+'" stroke-width="1.25"/>'+
+        '<path d="M-7 0H7M0-7V7M-4-3l-3 3 3 3m8-6 3 3-3 3M-3-4l3-3 3 3m-6 8 3 3 3-3"'+
+        ' fill="none" stroke="'+color+'" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/></g>';
+      const edgeGrip = '<rect data-area-handle="move"'+rectangle+
+        ' fill="none" stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="stroke"><title>Move track area</title></rect>';
+      return guide+edgeGrip+resize+grip;
     }
 
     function render() {
@@ -2382,7 +2567,7 @@ JITS.preview = (() => {
       frame = {x:box.x+(box.width-width)/2+shift.x,y:box.y+(box.height-height)/2+shift.y,width,height};
       svg.setAttribute('viewBox',[frame.x,frame.y,width,height].join(' '));
       if (!scene) scene = sceneMarkup() || ' ';
-      svg.innerHTML = defs+coordinateGrid(frame,scale)+scene+areaGuide()+dimensions(box,scale);
+      svg.innerHTML = defs+coordinateGrid(frame,scale)+scene+areaGuide(scale)+dimensions(box,scale);
       zoomLabel.value = Math.round(zoom*100)+'%';
     }
 
@@ -2409,14 +2594,33 @@ JITS.preview = (() => {
       event.preventDefault();
       zoomBy(Math.exp(-Math.max(-160,Math.min(160,event.deltaY))*.002),event);
     },{passive:false});
+    const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
+    function worldPoint(event) {
+      return new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    }
+
     function selectionPoint(event) {
       const box = drawing.data.model.box;
-      const p = new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
-      return {x:Math.max(box.x,Math.min(box.right,p.x)),y:Math.max(box.y,Math.min(box.bottom,p.y))};
+      const p = worldPoint(event);
+      return {x:clamp(p.x,box.x,box.right),y:clamp(p.y,box.y,box.bottom)};
     }
 
     function selectionBox(event) {
-      return bounds([selection.start,selectionPoint(event)]);
+      if (!selection.handle) return bounds([selection.start,selectionPoint(event)]);
+      const {handle,start,original} = selection, p = worldPoint(event);
+      const box = drawing.data.model.box, dx = p.x-start.x, dy = p.y-start.y;
+      let {x,y,width,height} = original;
+      if (handle === 'move') {
+        x = clamp(x+dx,box.x,box.right-width);
+        y = clamp(y+dy,box.y,box.bottom-height);
+        return bounds([{x,y},{x:x+width,y:y+height}]);
+      }
+      let right = x+width, bottom = y+height;
+      if (handle.includes('w')) x = clamp(x+dx,box.x,right-box.width/100);
+      if (handle.includes('e')) right = clamp(right+dx,x+box.width/100,box.right);
+      if (handle.includes('n')) y = clamp(y+dy,box.y,bottom-box.height/100);
+      if (handle.includes('s')) bottom = clamp(bottom+dy,y+box.height/100,box.bottom);
+      return bounds([{x,y},{x:right,y:bottom}]);
     }
 
     function endSelection(area,reason) {
@@ -2424,6 +2628,7 @@ JITS.preview = (() => {
       const callback = selection.done;
       selection = null;
       svg.classList.remove('selecting-area');
+      delete svg.dataset.areaDrag;
       queue();
       callback(area,reason);
       return true;
@@ -2434,6 +2639,17 @@ JITS.preview = (() => {
       if (selection) {
         selection.start = selectionPoint(event);
         selection.draft = selectionBox(event);
+        svg.setPointerCapture(event.pointerId);
+        queue();
+        return;
+      }
+      const handle = event.target.closest('[data-area-handle]')?.dataset.areaHandle;
+      if (handle && drawing.data?.layout.region) {
+        event.preventDefault();
+        selection = {handle,start:worldPoint(event),original:drawing.data.layout.region,
+          screenX:event.clientX,screenY:event.clientY,done:area => { if (area) commitArea(area); }};
+        selection.draft = selectionBox(event);
+        svg.dataset.areaDrag = handle;
         svg.setPointerCapture(event.pointerId);
         queue();
         return;
@@ -2460,7 +2676,11 @@ JITS.preview = (() => {
       if (selection?.start) {
         const area = selectionBox(event);
         const box = drawing.data.model.box;
-        if (area.width+1e-7 < box.width/100 || area.height+1e-7 < box.height/100) {
+        if (selection.handle) {
+          const moved = Math.hypot(event.clientX-selection.screenX,event.clientY-selection.screenY) >= 2;
+          const changed = ['x','y','width','height'].some(key => Math.abs(area[key]-selection.original[key]) > 1e-7);
+          endSelection(moved && changed ? area : null);
+        } else if (area.width+1e-7 < box.width/100 || area.height+1e-7 < box.height/100) {
           endSelection(null,'small');
         } else endSelection(area);
         return;
@@ -2509,7 +2729,7 @@ JITS.preview = (() => {
   const preview = JITS.preview.controller($('view'),$('zoom-value'),$('hole-info'),id => {
     $('boundaries').value = id;
     $('boundaries').dispatchEvent(new Event('change',{bubbles:true}));
-  });
+  },setCustomArea);
   const shapes = [
     ['rounded','Rounded rectangle','<rect x="3" y="5" width="22" height="14" rx="5"/>'],
     ['rectangle','Rectangle','<rect x="3" y="5" width="22" height="14"/>'],
@@ -2616,8 +2836,8 @@ JITS.preview = (() => {
     $('area-settings').hidden = !area;
     $('area-values').hidden = !custom;
     $('draw-area').disabled = !result.model;
-    $('area-hint').textContent = custom ? 'Percentages are measured from the top left of the board preview.' :
-      'Fits a back-and-forth track in the center. Draw an area to place it elsewhere.';
+    $('area-hint').textContent = custom ? 'Drag the center grip to move. Drag an edge or corner handle to resize.' :
+      'Drag the area handles to adjust the fit, or draw a new area.';
     form.elements.areaX.max = 100-settings.areaWidth;
     form.elements.areaY.max = 100-settings.areaHeight;
     form.elements.areaWidth.max = 100-settings.areaX;
@@ -2854,6 +3074,16 @@ JITS.preview = (() => {
     commit(next,key === 'boundary');
   }
 
+  function setCustomArea(area) {
+    const box = result.model.box;
+    const percent = (value,total) => Number((100*value/total).toFixed(4));
+    const areaX = Math.min(99,percent(area.x-box.x,box.width));
+    const areaY = Math.min(99,percent(area.y-box.y,box.height));
+    const areaWidth = Math.max(1,percent(area.right-box.x,box.width)-areaX);
+    const areaHeight = Math.max(1,percent(area.bottom-box.y,box.height)-areaY);
+    commit({...settings,areaMode:'custom',areaX,areaY,areaWidth,areaHeight});
+  }
+
   function drawArea() {
     const button = $('draw-area');
     if (button.getAttribute('aria-pressed') === 'true') {
@@ -2871,13 +3101,8 @@ JITS.preview = (() => {
         if (reason === 'small') notify('Draw a larger rectangle to select a track area.');
         return;
       }
-      const box = result.model.box;
-      const percent = (value,total) => Number((100*value/total).toFixed(4));
-      const areaX = Math.min(99,percent(area.x-box.x,box.width));
-      const areaY = Math.min(99,percent(area.y-box.y,box.height));
-      const areaWidth = Math.max(1,percent(area.right-box.x,box.width)-areaX);
-      const areaHeight = Math.max(1,percent(area.bottom-box.y,box.height)-areaY);
-      commit({...settings,areaMode:'custom',areaX,areaY,areaWidth,areaHeight});
+      setCustomArea(area);
+      notify('Custom track area set.');
     });
   }
 
@@ -2950,27 +3175,39 @@ JITS.preview = (() => {
     if (!result.model || result.validation.valid) return options;
     const safety = {...initial};
     if (safety.depth >= safety.thickness) safety.depth = safety.thickness * 0.5;
-    safety.pitch = Math.max(safety.pitch,safety.diameter+safety.web+.02);
-    safety.lanePitch = Math.max(safety.lanePitch,safety.diameter+safety.web+.02);
-    offer(safety);
-    if (initial.layout === 'area' && initial.areaMode === 'custom') {
-      for (const grow of [1.25,1.5,2]) {
-        const areaWidth = Math.min(100,initial.areaWidth*grow);
-        const areaHeight = Math.min(100,initial.areaHeight*grow);
-        const areaX = Math.max(0,Math.min(100-areaWidth,initial.areaX-(areaWidth-initial.areaWidth)/2));
-        const areaY = Math.max(0,Math.min(100-areaHeight,initial.areaY-(areaHeight-initial.areaHeight)/2));
-        if (offer({...safety,areaX,areaY,areaWidth,areaHeight})) break;
+    const spacing = safety.diameter+safety.web;
+    if (safety.pitch < spacing) safety.pitch = spacing+.02;
+    if (safety.lanePitch < spacing) safety.lanePitch = spacing+.02;
+    if (offer(safety)) return options;
+    function fitInside(candidate,output) {
+      if (output.validation.valid) return candidate;
+      return output.model && JITS.validation.fitArea(candidate,output.model,output.layout.region);
+    }
+    const area = initial.layout === 'area' ? safety : {...safety,layout:'area',areaMode:'center'};
+    const areaOutput = initial.layout === 'area' ? result : generate(area).output;
+    // The existing result may predate adjustments to an invalid depth or pitch.
+    const moved = initial.layout === 'area' ?
+      JITS.validation.fitArea(area,result.model,result.layout.region) : fitInside(area,areaOutput);
+    if (moved && offer(moved)) return options;
+
+    let resizedArea;
+    if (initial.layout === 'area' || initial.shape === 'import') {
+      const required = JITS.rules.schedule(area.pitch,area.groupExtra,0,area.pattern,false).minimum;
+      resizedArea = JITS.areaFit.resize(area,result.model.box,required,next => fitInside(next,generate(next).output));
+    }
+    if (initial.layout !== 'area') {
+      const ratio = result.layout.required / (result.layout.available || (initial.width+initial.height)*2);
+      const begin = Math.max(1.035,Number.isFinite(ratio) ? ratio*.94 : 1.15);
+      for (const extra of [1,1.07,1.19,1.36,1.62,2.05,2.8]) {
+        const factor = begin*extra;
+        const width = Math.ceil(safety.width*factor);
+        const height = safety.shape === 'circle' ? width : safety.height*width/safety.width;
+        if (width > 20000 || height > 20000 || (resizedArea && width > resizedArea.width)) break;
+        if (offer({...safety,width,height})) break;
       }
+      if (resizedArea && !options.length) offer({...safety,width:resizedArea.width,height:resizedArea.height});
     }
-    const ratio = result.layout.required / (result.layout.available || (initial.width+initial.height)*2);
-    const begin = Math.max(1.035,Number.isFinite(ratio) ? ratio*.94 : 1.15);
-    for (const extra of [1,1.07,1.19,1.36,1.62,2.05,2.8]) {
-      const factor = begin*extra;
-      const width = Math.ceil(safety.width*factor);
-      const height = safety.shape === 'circle' ? width : safety.height*width/safety.width;
-      if (width > 20000 || height > 20000) break;
-      if (offer({...safety,width,height})) break;
-    }
+    if (resizedArea && !options.length) offer(resizedArea);
     for (const gap of [initial.groupExtra*.5,0]) {
       if (offer({...safety,groupExtra:gap})) break;
     }
@@ -2992,20 +3229,32 @@ JITS.preview = (() => {
         element('p','Available path '+display(result.layout.available)+' · Required '+display(result.layout.required))]);
       return;
     }
-    dialog('Auto Fit',[element('p','Checking possible changes…')]);
+    dialog('Auto Fit',[element('p','Checking for a fit at the current board size…')]);
     setTimeout(() => {
       if (!$('dialog').open || $('dialog-title').textContent !== 'Auto Fit') return;
-      const intro = element('p','Available path '+display(result.layout.available || NaN)+' · Required '+display(result.layout.required));
+      const selectedLayout = form.elements.layout.selectedOptions[0].textContent;
+      const intro = result.layout.available ?
+        element('p',selectedLayout+' · Available '+display(result.layout.available)+' · Required '+display(result.layout.required)) :
+        element('p',selectedLayout+' has no usable scoring path at this size.');
+      const reason = !result.layout.available && result.validation.errors[0] ?
+        [element('p',result.validation.errors[0])] : [];
       const names = {width:'Width',height:'Height',radius:'Corner radius',pitch:'Hole pitch',lanePitch:'Track pitch',
         groupExtra:'Group gap',tracks:'Tracks',depth:'Hole depth',areaX:'Area left',areaY:'Area top',
         areaWidth:'Area width',areaHeight:'Area height'};
-      const options = proposals().map(({next,changed}) => {
-        const descriptor = changed.map(key => {
+      const results = proposals();
+      const options = results.map(({next,changed}) => {
+        const place = changed.includes('areaMode') || changed.some(key => areaFields.includes(key));
+        const switchLayout = changed.includes('layout');
+        const resize = changed.includes('width') || changed.includes('height');
+        const fields = changed.filter(key => key !== 'areaMode' && key !== 'layout');
+        if (!fields.length && place) fields.push(...areaFields);
+        const descriptor = fields.map(key => {
           const value = project.physical.has(key) ? display(next[key]) :
             areaFields.includes(key) ? ordinary(next[key],1)+'%' : next[key];
           return (names[key] || key)+' '+value;
         }).join(' · ');
-        const button = element('button',descriptor);
+        const title = switchLayout ? (resize ? 'Use Area' : 'Use Area · Keep board size') : place ? 'Fit track area' : '';
+        const button = element('button',[title,descriptor].filter(Boolean).join(' · '));
         button.addEventListener('click',() => {
           $('dialog').close();
           commit(next,true);
@@ -3013,8 +3262,17 @@ JITS.preview = (() => {
         });
         return button;
       });
-      dialog('Auto Fit',[intro,element('p',options.length ? 'Choose a verified change to apply it.' :
-        'No tested adjustment fits this outline. Check the SVG boundary, cutouts or narrow sections.'),...options]);
+      const fitsCurrentArea = results.some(({changed}) =>
+        (changed.includes('layout') || changed.includes('areaMode') || changed.some(key => areaFields.includes(key))) &&
+        !changed.includes('width') && !changed.includes('height'));
+      const alternate = results.some(({changed}) => changed.includes('layout'));
+      const message = fitsCurrentArea ? (alternate ? 'Area fits at your current board size. Apply the suggestion to switch layouts.' :
+        'The tracks fit at your current board size. Apply the tested track position below.') :
+        alternate ? 'Area fits the tracks inside the outline at the tested size below.' :
+        options.length ? 'Choose a tested fit to apply it. The listed sizes are verified suggestions.' :
+          settings.layout === 'area' ? 'Auto Fit found no fit in the positions it tested. Try moving or redrawing the track area.' :
+            'No tested adjustment fits this outline. Check the SVG boundary, cutouts or narrow sections.';
+      dialog('Auto Fit',[intro,...reason,element('p',message),...options]);
     },25);
   }
 
