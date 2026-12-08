@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#e8e8e8" id="themeColorMeta">
-  <title>Jack In The Shop — Box &amp; Frame Generator Ver 0.9.06</title>
+  <title>Jack In The Shop — Box &amp; Frame Generator Ver 0.9.07</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.134.0/examples/js/controls/OrbitControls.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -8458,7 +8458,7 @@ and disclaimer.
   <div class="toolbar">
     <div class="tb-group" style="gap:6px; padding-right:8px;">
       <div class="brand-mark">JS</div>
-      <span class="brand-name" style="text-align:center">Jack's Boxes<br>Ver 0.9.06</span>
+      <span class="brand-name" style="text-align:center">Jack's Boxes<br>Ver 0.9.07</span>
     </div>
     <div class="tb-group">
       <div class="file-menu" id="fileMenu">
@@ -8954,6 +8954,33 @@ and disclaimer.
               <div class="hint" style="margin-top:4px">0 = flush top.</div>
             </div>
             
+            <div class="ctrl">
+              <label style="display:flex;gap:6px;align-items:center;margin-bottom:5px">
+                <input type="checkbox" id="flatCutout" onchange="setFlatCutout(this.checked)"> Center cutout
+              </label>
+              <label class="ctrl-lbl" for="flatCutoutShape">Cutout shape</label>
+              <select class="dim-inp" id="flatCutoutShape" onchange="setFlatCutoutShape(this.value)" disabled>
+                <option value="round">Round</option>
+                <option value="rectangle">Rectangle</option>
+              </select>
+              <div id="flatCutoutRoundControls">
+                <label class="ctrl-lbl" for="inFlatCutout"><strong>Cutout diameter</strong><span class="ctrl-val" id="valFlatCutout">—</span></label>
+                <input type="range" id="sldFlatCutout" min="1" max="30" step="0.1" value="30" oninput="onFlatCutoutSize('flatCutoutDiameter',this.value)" aria-label="Cutout diameter slider" aria-describedby="flatCutoutHint" disabled>
+                <input class="dim-inp" id="inFlatCutout" type="number" step="any" style="margin-top:4px" oninput="onFlatCutoutInput('flatCutoutDiameter',this)" onblur="restoreFlatCutoutInput(this)" onkeydown="if(event.key==='Enter')this.blur()" aria-describedby="valFlatCutout flatCutoutHint" disabled>
+              </div>
+              <div id="flatCutoutRectControls" hidden>
+                <label class="ctrl-lbl" for="inFlatCutoutWidth"><strong>Cutout width</strong><span class="ctrl-val" id="valFlatCutoutWidth">—</span></label>
+                <input type="range" id="sldFlatCutoutWidth" min="1" max="40" step="0.1" value="40" oninput="onFlatCutoutSize('flatCutoutWidth',this.value)" aria-label="Cutout width slider" aria-describedby="flatCutoutHint" disabled>
+                <input class="dim-inp" id="inFlatCutoutWidth" type="number" step="any" style="margin-top:4px" oninput="onFlatCutoutInput('flatCutoutWidth',this)" onblur="restoreFlatCutoutInput(this)" onkeydown="if(event.key==='Enter')this.blur()" aria-describedby="valFlatCutoutWidth flatCutoutHint" disabled>
+                <label class="ctrl-lbl" for="inFlatCutoutHeight"><strong>Cutout height</strong><span class="ctrl-val" id="valFlatCutoutHeight">—</span></label>
+                <input type="range" id="sldFlatCutoutHeight" min="1" max="25" step="0.1" value="25" oninput="onFlatCutoutSize('flatCutoutHeight',this.value)" aria-label="Cutout height slider" aria-describedby="flatCutoutHint" disabled>
+                <input class="dim-inp" id="inFlatCutoutHeight" type="number" step="any" style="margin-top:4px" oninput="onFlatCutoutInput('flatCutoutHeight',this)" onblur="restoreFlatCutoutInput(this)" onkeydown="if(event.key==='Enter')this.blur()" aria-describedby="valFlatCutoutHeight flatCutoutHint" disabled>
+                <label class="ctrl-lbl" for="inFlatCutoutRadius"><strong>Corner radius</strong><span class="ctrl-val" id="valFlatCutoutRadius">—</span></label>
+                <input type="range" id="sldFlatCutoutRadius" min="0" max="12.5" step="0.1" value="0" oninput="onFlatCutoutSize('flatCutoutRadius',this.value)" aria-label="Corner radius slider" aria-describedby="flatCutoutHint" disabled>
+                <input class="dim-inp" id="inFlatCutoutRadius" type="number" step="any" style="margin-top:4px" oninput="onFlatCutoutInput('flatCutoutRadius',this)" onblur="restoreFlatCutoutInput(this)" onkeydown="if(event.key==='Enter')this.blur()" aria-describedby="valFlatCutoutRadius flatCutoutHint" disabled>
+              </div>
+              <div class="hint" id="flatCutoutHint" style="margin-top:4px">Opening centered in the lid.</div>
+            </div>
           </div>
           <div id="lidHingeControls" style="display:none; margin-top:8px;">
             <div class="ctrl">
@@ -9128,7 +9155,7 @@ and disclaimer.
           <label>Move to <select class="dim-inp" id="materialMove" disabled onchange="moveMaterialPart(this.value)"></select></label>
         </div>
         <div class="material-tools"><button class="tb-btn" onclick="zoomMaterial(1/1.25)" aria-label="Zoom out">−</button><span id="materialZoomLabel">100%</span><button class="tb-btn" onclick="zoomMaterial(1.25)" aria-label="Zoom in">+</button><button class="tb-btn" onclick="fitMaterialView()">Fit sheet</button><span class="hint">Scroll to zoom · Right-drag to pan</span></div>
-        <div class="material-tools" id="artTools" hidden></div><details style="padding:4px 8px"><summary>Panel design help · 0.9.06</summary>Select a flat panel and choose Panel designs, or right-click the panel. Import SVG, DXF or a black silhouette PNG, JPEG, WebP or BMP. The tracer outlines dark regions and treats transparency as white. It samples up to 1,600 pixels on the longest side and assumes 96 pixels per inch for initial sizing. Use Width to set the finished size. Then drag the artwork or its blue resize handle. Coordinates locate its center from the lower left of the panel bounds. Snap uses a 1 mm grid, edges and center. Laser cut removes material, blue engraves and green scores. Select print preview to see print cuts, embosses or recesses. Panel STL exports one flat part in millimeters. Save a .jits project to keep editable artwork, including designs on removed panels. Curved walls, crossing cuts and floating islands are unsupported. SVG text, embedded raster images and styled or clipped objects must be converted to plain paths. DXF accepts lines, arcs, circles and straight lightweight polylines.</details><div class="hint" id="materialStatus">Drag parts to arrange.</div>
+        <div class="material-tools" id="artTools" hidden></div><details style="padding:4px 8px"><summary>Panel design help · 0.9.07</summary>Select a flat panel and choose Panel designs, or right-click the panel. Import SVG, DXF or a black silhouette PNG, JPEG, WebP or BMP. The tracer outlines dark regions and treats transparency as white. It samples up to 1,600 pixels on the longest side and assumes 96 pixels per inch for initial sizing. Use Width to set the finished size. Then drag the artwork or its blue resize handle. Coordinates locate its center from the lower left of the panel bounds. Snap uses a 1 mm grid, edges and center. Laser cut removes material, blue engraves and green scores. Select print preview to see print cuts, embosses or recesses. Panel STL exports one flat part in millimeters. Save a .jits project to keep editable artwork, including designs on removed panels. Curved walls, crossing cuts and floating islands are unsupported. SVG text, embedded raster images and styled or clipped objects must be converted to plain paths. DXF accepts lines, arcs, circles and straight lightweight polylines.</details><div class="hint" id="materialStatus">Drag parts to arrange.</div>
         <div id="materialStage"></div>
       </div>
 
@@ -9235,7 +9262,8 @@ const DEFAULTS = {
   frameBorder: 15, // mm — width of the mitered face frame
   frameFromTop: 0, // mm — how far the face sits below the top of the walls (0 = flush)
   frameJoint: 'face', // 'face' = fingers on the mitered frame, 'under' = fingers on the underlay
-  lid: 'none', lidH: 20, flatOverhang: 0, assembly: 1.0,
+  lid: 'none', lidH: 20, flatOverhang: 0, flatCutout: false, flatCutoutShape: 'round', flatCutoutDiameter: 30,
+  flatCutoutWidth: 40, flatCutoutHeight: 25, flatCutoutRadius: 0, assembly: 1.0,
   slideDir: 'front', slideBorder: 15, slideThickness: null,
   sides: 4, // 4 = rectangle, 6 = hexagon
   divCols: 1, divRows: 1, divHeight: null,
@@ -9367,11 +9395,14 @@ function applyThemeToScene(theme) {
       else old.material.dispose();
     }
   }
-  scene.add(new THREE.GridHelper(
-    600, 30,
+  const grid = new THREE.GridHelper(600, 30,
     isLight ? 0xb0b0b0 : 0x5a5a5a,
-    isLight ? 0xc8c8c8 : 0x404040
-  ));
+    isLight ? 0xc8c8c8 : 0x404040);
+  // Draw the reference grid first so it cannot compete with the underside of the box.
+  grid.position.y = -0.5;
+  grid.renderOrder = -1;
+  grid.material.depthWrite = false;
+  scene.add(grid);
 }
 
 function setTheme(theme) {
@@ -10193,6 +10224,39 @@ function onFlatOverhang(v) {
   state.flatOverhang = Math.max(0, parseFloat(v) || 0);
   if ($('valFlatOH')) $('valFlatOH').textContent = fmtLen(state.flatOverhang, 1, 2);
   rebuild();
+}
+
+function setFlatCutout(enabled) {
+  pushHistoryNow();
+  state.flatCutout = enabled;
+  rebuild();
+}
+
+function setFlatCutoutShape(shape) {
+  if (!['round', 'rectangle'].includes(shape) || shape === state.flatCutoutShape) return;
+  pushHistoryNow();
+  state.flatCutoutShape = shape;
+  rebuild();
+}
+
+function onFlatCutoutSize(key, value) {
+  pushHistory();
+  // Preserve the other dimension's effective size, including values between slider steps.
+  if (key === 'flatCutoutWidth') state.flatCutoutHeight = Number($('inFlatCutoutHeight').dataset.mm);
+  if (key === 'flatCutoutHeight') state.flatCutoutWidth = Number($('inFlatCutoutWidth').dataset.mm);
+  state[key] = Number(value);
+  rebuild();
+}
+
+function onFlatCutoutInput(key, input) {
+  if (!Number.isFinite(input.valueAsNumber)) return;
+  const slider = $('sld' + input.id.slice(2));
+  const value = Math.max(Number(slider.min), Math.min(Number(slider.max), fromDisp(input.valueAsNumber)));
+  onFlatCutoutSize(key, value);
+}
+
+function restoreFlatCutoutInput(input) {
+  input.value = input.dataset.mm === undefined ? '' : numDisp(Number(input.dataset.mm));
 }
 
 function onWallCount(input) {
@@ -13758,12 +13822,153 @@ function artPathContours(d,element,convert){
 }
 
 function generatePanels(){return artGenerate();}
+function syncFlatCutoutSize(suffix, minimum, maximum, value) {
+  const slider = $('sldFlatCutout' + suffix);
+  slider.min = minimum;
+  slider.max = maximum;
+  slider.value = value;
+  slider.disabled = maximum === minimum;
+  const input = $('inFlatCutout' + suffix);
+  input.min = toDisp(minimum);
+  input.max = toDisp(maximum);
+  input.dataset.mm = value;
+  input.disabled = maximum === minimum;
+  if (document.activeElement !== input || input.dataset.unit !== state.unit) restoreFlatCutoutInput(input);
+  input.dataset.unit = state.unit;
+  $('valFlatCutout' + suffix).textContent = fmtLen(value, 2, 4);
+}
+
+function resetFlatCutoutSize(suffix) {
+  $('sldFlatCutout' + suffix).disabled = true;
+  const input = $('inFlatCutout' + suffix);
+  delete input.dataset.mm;
+  input.disabled = true;
+  input.value = '';
+  $('valFlatCutout' + suffix).textContent = '—';
+}
+
+function roundedFlatCutout(cx, cy, width, height, radius) {
+  const x = cx - width / 2, y = cy - height / 2;
+  if (radius <= 0) return tabSlotRect(x, y, width, height);
+  return cleanPoly([
+    ...arcPts(x + width - radius, y + radius, radius, -Math.PI / 2, 0, 32),
+    ...arcPts(x + width - radius, y + height - radius, radius, 0, Math.PI / 2, 32),
+    ...arcPts(x + radius, y + height - radius, radius, Math.PI / 2, Math.PI, 32),
+    ...arcPts(x + radius, y + radius, radius, Math.PI, 3 * Math.PI / 2, 32),
+  ]);
+}
+
+function rectangularFlatCutout(lid, center, boundaries, web, minimum, kerf) {
+  const [cx, cy] = center;
+  const edges = boundaries.flatMap(loop => artEdges(loop, true));
+  const fits = (width, height) => {
+    // Check the square envelope so rounding never changes the available size.
+    const left = cx - width / 2 - web, bottom = cy - height / 2 - web;
+    const right = cx + width / 2 + web, top = cy + height / 2 + web;
+    const envelope = artEdges(tabSlotRect(left, bottom, right - left, top - bottom), true);
+    return !edges.some(edge => {
+      const [x, y] = edge.a;
+      return (x >= left && x <= right && y >= bottom && y <= top) ||
+        envelope.some(side => artIntersect(side, edge));
+    });
+  };
+  if (!fits(minimum, minimum)) return null;
+
+  const maxSize = (upperLimit, fitsSize) => {
+    let low = Math.round(minimum * 10), high = Math.floor(upperLimit * 10);
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (fitsSize(mid / 10)) low = mid;
+      else high = mid - 1;
+    }
+    return low / 10;
+  };
+  const heightLimit = maxSize(lid.bboxH, height => fits(minimum, height));
+  const height = Math.max(minimum, Math.min(heightLimit, state.flatCutoutHeight));
+  const widthLimit = maxSize(lid.bboxW, width => fits(width, height));
+  const width = Math.max(minimum, Math.min(widthLimit, state.flatCutoutWidth));
+  const maxHeight = maxSize(heightLimit, height => fits(width, height));
+  const radiusLimit = Math.min(width, height) / 2;
+  const radius = Math.max(0, Math.min(radiusLimit, state.flatCutoutRadius));
+  syncFlatCutoutSize('Width', minimum, widthLimit, width);
+  syncFlatCutoutSize('Height', minimum, maxHeight, height);
+  syncFlatCutoutSize('Radius', 0, radiusLimit, radius);
+  const hole = roundedFlatCutout(cx, cy, width, height, radius);
+  const cut = roundedFlatCutout(cx, cy, width - kerf, height - kerf, radius - kerf / 2);
+  return { hole, cut };
+}
+
+function circularFlatCutout(center, boundaries, web, minimum, kerf) {
+  const [cx, cy] = center;
+  let clearance = Infinity;
+  for (const loop of boundaries) {
+    for (let i = 0; i < loop.length; i++) {
+      const [ax, ay] = loop[i];
+      const [bx, by] = loop[(i + 1) % loop.length];
+      const dx = bx - ax, dy = by - ay;
+      const lengthSquared = dx * dx + dy * dy;
+      const fraction = lengthSquared ? Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / lengthSquared)) : 0;
+      clearance = Math.min(clearance, Math.hypot(cx - ax - fraction * dx, cy - ay - fraction * dy));
+    }
+  }
+  const maximum = Math.floor(2 * (clearance - web) * 10) / 10;
+  if (maximum < minimum) return null;
+  const diameter = Math.max(minimum, Math.min(maximum, state.flatCutoutDiameter));
+  syncFlatCutoutSize('', minimum, maximum, diameter);
+  const hole = circlePoly(cx, cy, diameter / 2, 128);
+  const cut = circlePoly(cx, cy, (diameter - kerf) / 2, 128);
+  return { hole, cut };
+}
+
+function addFlatLidCutout(result) {
+  const checkbox = $('flatCutout');
+  const shape = $('flatCutoutShape');
+  const rectangle = state.flatCutoutShape === 'rectangle';
+  const hint = $('flatCutoutHint');
+  checkbox.checked = state.flatCutout;
+  shape.value = state.flatCutoutShape;
+  shape.disabled = !state.flatCutout;
+  $('flatCutoutRoundControls').hidden = rectangle;
+  $('flatCutoutRectControls').hidden = !rectangle;
+  if (rectangle) resetFlatCutoutSize('');
+  else ['Width', 'Height', 'Radius'].forEach(resetFlatCutoutSize);
+  hint.textContent = rectangle ? 'Set the corner radius to 0 for square corners.' : 'Round opening centered in the lid.';
+  const eligible = state.flatCutout && state.lid === 'flat' && !result.dims.frontDrawer &&
+    !shapedBoxActive() && !livingActive();
+  const lid = eligible && result.panels.find(panel => panel.role === 'top');
+  const selectedSizes = rectangle ? ['Width', 'Height', 'Radius'] : [''];
+  if (!lid) {
+    selectedSizes.forEach(resetFlatCutoutSize);
+    return;
+  }
+  const center = lid.poly ? [0, 0] : [lid.w / 2, lid.h / 2];
+  const nominalHoles = lid.nominalHoles ?? lid.holes;
+  const boundaries = [lid.outline, ...nominalHoles];
+  const kerf = state.kerf;
+  const web = Math.max(result.dims.T, 2 * kerf + 0.5);
+  const minimum = Math.max(1, Math.ceil((kerf + 0.1) * 10) / 10);
+  const centerIsSolid = artInside(center, lid.outline) && !nominalHoles.some(hole => artInside(center, hole));
+  const opening = centerIsSolid && (rectangle
+    ? rectangularFlatCutout(lid, center, boundaries, web, minimum, kerf)
+    : circularFlatCutout(center, boundaries, web, minimum, kerf));
+  if (!opening) {
+    selectedSizes.forEach(resetFlatCutoutSize);
+    hint.textContent = 'Increase the lid size to leave room for the cutout.';
+    return;
+  }
+  const { hole, cut } = opening;
+  lid.nominalHoles = [...nominalHoles, hole];
+  lid.holes = [...lid.holes, cut];
+  lid.area -= polyArea(hole);
+}
+
 function generateBarePanels() {
   if(lanternActive())return generateLanternPanels();
   let result = frontDrawerActive() ? generateFrontDrawerPanels(dims()) : generatePanelsUnbounded();
   syncDrawerModeUI();
   if (result.dims.tabSlotError) return { panels: [], dims: result.dims };
   result = addStackHandles(addStackingPanels(splitTallLivingWalls(result)));
+  addFlatLidCutout(result);
   addRemovableDrawerInserts(result);
   if (state.shape === 'letter') finalizeLetterAssembly(result);
   return result;
@@ -15675,10 +15880,8 @@ function initThree() {
     return false;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  const isLight = getTheme() === 'light';
-  renderer.setClearColor(isLight ? 0xd8d8d8 : 0x484848, 1);
-
   scene = new THREE.Scene();
+  applyThemeToScene(getTheme());
   camera = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
   camera.position.set(180, 120, 220);
 
@@ -15696,12 +15899,6 @@ function initThree() {
   dir.position.set(80, 120, 60); scene.add(dir);
   const dir2 = new THREE.DirectionalLight(0x88aaff, 0.25);
   dir2.position.set(-60, 40, -80); scene.add(dir2);
-
-  scene.add(new THREE.GridHelper(
-    600, 30,
-    isLight ? 0xb0b0b0 : 0x5a5a5a,
-    isLight ? 0xc8c8c8 : 0x404040
-  ));
 
   boxGroup = new THREE.Group();
   scene.add(boxGroup);
@@ -16235,16 +16432,6 @@ function rebuild3D() {
       const line=new THREE.BufferGeometry().setFromPoints(pts.map(([x,y])=>new THREE.Vector3(x,y,z).applyMatrix4(m)));
       mesh.add(new THREE.Line(line,new THREE.LineBasicMaterial({color:v.laser==='score'?0x226b48:0x273c74})));
     }
-    // No edge overlay when the mesh has internal holes/slots — those edges clutter the sides
-    const hasInternalCuts = (p.holes && p.holes.length) || (p.slots && p.slots.length);
-    if ((!hasInternalCuts || p.tabSlot) && !p.flex) {
-      const line = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geo, 20),
-        new THREE.LineBasicMaterial({ color: 0x2a1f12, transparent: true, opacity: 0.4 })
-      );
-      mesh.add(line);
-    }
-
     if(p.flex) {
       const vertices=[];
       for(const line of p.openCuts)for(let i=0;i<line.length-1;i++)for(const [x,y] of [line[i],line[i+1]]){const q=p.flex.path.at(x+p.flex.seam/2);vertices.push(q.x+q.nx*(d.T/2+0.02),y+(p.flex.yMin||0),q.z+q.nz*(d.T/2+0.02));}
@@ -16556,7 +16743,7 @@ function downloadDXF() { if(state.artwork.length||lanternActive()||openRimActive
 
 const JITS_FORMAT = 'JITS-BoxMaker';
 const JITS_FORMAT_VERSION = 1;
-const JITS_GENERATOR_VERSION = '0.9.06';
+const JITS_GENERATOR_VERSION = '0.9.07';
 const JITS_MAX_BYTES = 10 * 1024 * 1024;
 let projectName = 'Untitled';
 let projectCreatedAt = new Date().toISOString();
@@ -16625,7 +16812,7 @@ function validateJitsDocument(doc) {
   if (doc.project.modifiedAt != null && (typeof doc.project.modifiedAt !== 'string' || Number.isNaN(Date.parse(doc.project.modifiedAt)))) throw new Error('The project modification date is invalid.');
   if (!doc.design || typeof doc.design !== 'object' || Array.isArray(doc.design) || !doc.design.settings || typeof doc.design.settings !== 'object' || Array.isArray(doc.design.settings)) throw new Error('The project design settings are missing.');
   const incoming = doc.design.settings;
-  const doorKeys=['artwork','artPrintPreview','lanternDoor','lanternDoorHandle','lanternDoorGap','lanternDoorPinClearance','lanternDoorOpen','lanternDefaultsInitialized','lanternRoofStyle','lanternHipPitch','lanternHipTop','lanternHipCap'];
+  const doorKeys=['flatCutout','flatCutoutDiameter','flatCutoutShape','flatCutoutWidth','flatCutoutHeight','flatCutoutRadius','artwork','artPrintPreview','lanternDoor','lanternDoorHandle','lanternDoorGap','lanternDoorPinClearance','lanternDoorOpen','lanternDefaultsInitialized','lanternRoofStyle','lanternHipPitch','lanternHipTop','lanternHipCap'];
   const expectedKeys = Object.keys(state).sort(), incomingKeys = Object.keys(incoming).sort();
   if (incomingKeys.some(k=>!expectedKeys.includes(k)) || expectedKeys.some(k=>!incomingKeys.includes(k)&&!doorKeys.includes(k))) throw new Error('This project is missing settings or contains settings this version cannot safely load.');
   jitsSafeValue(incoming);validateArtwork(incoming.artwork??[]);
@@ -16636,7 +16823,7 @@ function validateJitsDocument(doc) {
   }
   if (doc.design.shape !== incoming.shape || !$('boxShape').options || !Array.from($('boxShape').options).some(option => option.value === incoming.shape)) throw new Error('The project shape is missing or unsupported.');
   if (!['box','frame'].includes(incoming.generator) || !['mm','in'].includes(incoming.unit)) throw new Error('The project generator mode or units are invalid.');
-  const enums = { mode:['inside','outside'], wallStyle:['panels','living'], livingDesign:['straight','wave','zigzag','diamond','oval','ladder','chevron','meander','brick'], jointStyle:['finger','tab-slot','plates-only'], frameJoint:['face','under'], lid:['none','flat','slip','slide','hinge','pull'], slideDir:['front','back','left','right'], drawerMode:['lift','front'], drawerOpen:['front','back','left','right'], drawerHoleShape:['round','slot','cutaway'], notePreset:['none','open','covered','popup'], hingeSide:['front','back','left','right'], workspaceMode:['3d','material'], lanternJoint:['finger','tab-slot','plates-only'], lanternRoofStyle:['flat','hip'], lanternRectJoint:['finger','tab-slot','plates-only','inherit'], lanternRectUpperJoint:['finger','tab-slot','plates-only','inherit'], lanternUpperJoint:['inherit','finger','plates-only'] };
+  const enums = { mode:['inside','outside'], wallStyle:['panels','living'], livingDesign:['straight','wave','zigzag','diamond','oval','ladder','chevron','meander','brick'], jointStyle:['finger','tab-slot','plates-only'], frameJoint:['face','under'], lid:['none','flat','slip','slide','hinge','pull'], slideDir:['front','back','left','right'], drawerMode:['lift','front'], drawerOpen:['front','back','left','right'], drawerHoleShape:['round','slot','cutaway'], flatCutoutShape:['round','rectangle'], notePreset:['none','open','covered','popup'], hingeSide:['front','back','left','right'], workspaceMode:['3d','material'], lanternJoint:['finger','tab-slot','plates-only'], lanternRoofStyle:['flat','hip'], lanternRectJoint:['finger','tab-slot','plates-only','inherit'], lanternRectUpperJoint:['finger','tab-slot','plates-only','inherit'], lanternUpperJoint:['inherit','finger','plates-only'] };
   if ('lanternSides' in incoming && ![4,6].includes(incoming.lanternSides)) throw new Error('The project lantern side count is invalid.');
   if ('lanternJoint' in incoming && !['finger','tab-slot','plates-only'].includes(incoming.lanternJoint)) throw new Error('The project lantern joint is invalid.');
   if ('lanternUpperJoint' in incoming && !['inherit','finger','plates-only'].includes(incoming.lanternUpperJoint)) throw new Error('The project upper lantern joint is invalid.');
@@ -16653,7 +16840,7 @@ function migrateJitsProject(doc) {
   validateJitsDocument(doc);
   // Version 1 is the initial schema; future upgrades belong here.
   const settings=JSON.parse(JSON.stringify(doc.design.settings));
-  for(const key of ['lanternDoor','lanternDoorHandle','lanternDoorGap','lanternDoorPinClearance','lanternDoorOpen','lanternRoofStyle','lanternHipPitch','lanternHipTop','lanternHipCap'])if(!(key in settings))settings[key]=JSON.parse(JSON.stringify(DEFAULTS[key]));
+  for(const key of ['flatCutout','flatCutoutDiameter','flatCutoutShape','flatCutoutWidth','flatCutoutHeight','flatCutoutRadius','lanternDoor','lanternDoorHandle','lanternDoorGap','lanternDoorPinClearance','lanternDoorOpen','lanternRoofStyle','lanternHipPitch','lanternHipTop','lanternHipCap'])if(!(key in settings))settings[key]=JSON.parse(JSON.stringify(DEFAULTS[key]));
   settings.artwork??=[];settings.artPrintPreview??=false;
   if(!('lanternDefaultsInitialized' in settings))settings.lanternDefaultsInitialized=settings.shape==='lantern';
   settings.lanternUpperJoint='inherit';settings.lanternRectUpperJoint=null;
@@ -16823,7 +17010,6 @@ window.addEventListener('load', () => {
   } catch (err) {
     console.error('3D init failed', err);
   }
-  applyThemeToScene(getTheme());
   syncInputs();
   updateUndoBtn();
   try {
